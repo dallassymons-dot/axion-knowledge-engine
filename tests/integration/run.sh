@@ -28,7 +28,9 @@ trap on_error ERR
 
 mkdir "$AXION_FIXTURE_DASHBOARD"
 git -C "$dashboard" archive "$revision" | tar -x -C "$AXION_FIXTURE_DASHBOARD"
-(cd "$AXION_FIXTURE_DASHBOARD" && npm ci --no-fund --no-audit --cache "${AXION_NPM_CACHE:-$temporary/npm-cache}") >"$temporary/npm.log" 2>&1
+if [[ "${AXION_REPLAY_ONLY:-false}" != true ]]; then
+  (cd "$AXION_FIXTURE_DASHBOARD" && npm ci --no-fund --no-audit --cache "${AXION_NPM_CACHE:-$temporary/npm-cache}") >"$temporary/npm.log" 2>&1
+fi
 
 docker network create "$name" >/dev/null
 docker run -d --rm --name "$name-db" --network "$name" -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg17 >/dev/null
@@ -66,10 +68,17 @@ ready() {
 }
 ready http://127.0.0.1:49912/health
 for migration in "$AXION_FIXTURE_DASHBOARD"/supabase/migrations/*.sql; do sql < "$migration"; done
-for filename in platform_security.sql tech_desk_broker.sql self_service.sql; do
+for filename in platform_security.sql tech_desk_broker.sql self_service.sql knowledge_broker_d71.sql; do
   check="$AXION_FIXTURE_DASHBOARD/supabase/tests/$filename"
   if [[ -f "$check" ]]; then sql < "$check" >/dev/null; printf 'PASS %s\n' "$filename"; fi
 done
+if [[ -n "${AXION_REPLAY_OUT:-}" ]]; then
+  node "$AXION_FIXTURE_ENGINE/eval/d71-replay.mjs"     "$AXION_FIXTURE_DASHBOARD/supabase/tests/knowledge_broker_d71_replay.mjs" "$AXION_FIXTURE_ENGINE/eval/benchmark.ts" |
+    sql -At > "$temporary/replay.log"
+  sed -n '/^{"case":/p' "$temporary/replay.log" > "$AXION_REPLAY_OUT"
+  test -s "$AXION_REPLAY_OUT"
+  if [[ "${AXION_REPLAY_ONLY:-false}" == true ]]; then exit; fi
+fi
 docker run -d --rm --name "$name-rest" --network "$name" -p 127.0.0.1:49913:3000 \
   -e "PGRST_DB_URI=postgres://postgres@$name-db:5432/axion_http_test" -e PGRST_DB_SCHEMAS=public \
   -e PGRST_DB_ANON_ROLE=anon -e "PGRST_JWT_SECRET=$fixture_key" postgrest/postgrest:v14.8 >/dev/null
