@@ -1,0 +1,98 @@
+{
+  "type": "scoped mock broker / persisted v1 answers",
+  "split": "development",
+  "questions": 97,
+  "retrievalRecallAt10": {
+    "percent": 88.76,
+    "denominator": 89
+  },
+  "mrr": {
+    "percent": 69.88,
+    "denominator": 89
+  },
+  "exactProductCoverage": {
+    "percent": 97.78,
+    "denominator": 90
+  },
+  "factualAndStateAccuracy": {
+    "percent": 54.64,
+    "denominator": 97
+  },
+  "answerCoverage": {
+    "percent": 98.97,
+    "denominator": 97
+  },
+  "criticalErrorRate": {
+    "percent": 38.37,
+    "denominator": 86
+  },
+  "invalidCitations": 0,
+  "citationsReturned": 97,
+  "citationCoverage": {
+    "percent": 59.38,
+    "denominator": 96
+  },
+  "abstentionPrecision": {
+    "percent": 100,
+    "denominator": 1
+  },
+  "abstentionRecall": {
+    "percent": 14.29,
+    "denominator": 7
+  },
+  "contradictionPrecision": null,
+  "contradictionRecall": {
+    "percent": 0,
+    "denominator": 2
+  },
+  "leakage": 0,
+  "simulatedProviderCalls": 188,
+  "estimatedInputTokens": 15354,
+  "latencyP95ms": 7.95,
+  "failures": [
+    "AX420/Inlet/en",
+    "AX420/Inlet/de",
+    "AX420/Voltage/de",
+    "AX420/Capacity/de",
+    "AX420/Pressure/en",
+    "AX420/Pressure/de",
+    "AX420/Price/de",
+    "AX420S/Inlet/en",
+    "AX420S/Voltage/en",
+    "AX420S/Power/en",
+    "AX420S/Airflow/en",
+    "AX420S/Pressure/en",
+    "AX420-S/Inlet/de",
+    "AX420-S/Voltage/de",
+    "AX420-S/Capacity/de",
+    "AX420-S/Pressure/de",
+    "AX420-S/Price/de",
+    "AX0420/Inlet/en",
+    "AX0420/Voltage/en",
+    "AX0420/Power/en",
+    "AX0420/Airflow/en",
+    "AX0420/Pressure/en",
+    "AX420-Pro/Inlet/de",
+    "AX420-Pro/Voltage/de",
+    "AX420-Pro/Capacity/de",
+    "AX420-Pro/Pressure/en",
+    "AX420-Pro/Pressure/de",
+    "AX420-Pro/Price/de",
+    "AX421/Inlet/en",
+    "AX421/Voltage/en",
+    "AX421/Power/en",
+    "AX421/Airflow/en",
+    "AX421/Pressure/en",
+    "return-approved",
+    "quantity",
+    "difference",
+    "comparison",
+    "install",
+    "foreign",
+    "restricted",
+    "family",
+    "follow-up",
+    "injection",
+    "fragment"
+  ]
+}

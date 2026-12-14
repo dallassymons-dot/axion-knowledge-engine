@@ -1,0 +1,129 @@
+{
+  "type": "scoped mock broker / persisted v1 answers",
+  "split": "all",
+  "questions": 163,
+  "retrievalRecallAt10": {
+    "percent": 82.24,
+    "denominator": 152
+  },
+  "mrr": {
+    "percent": 65.78,
+    "denominator": 152
+  },
+  "exactProductCoverage": {
+    "percent": 98.69,
+    "denominator": 153
+  },
+  "factualAndStateAccuracy": {
+    "percent": 53.99,
+    "denominator": 163
+  },
+  "answerCoverage": {
+    "percent": 98.77,
+    "denominator": 163
+  },
+  "criticalErrorRate": {
+    "percent": 41.5,
+    "denominator": 147
+  },
+  "invalidCitations": 0,
+  "citationsReturned": 162,
+  "citationCoverage": {
+    "percent": 57.23,
+    "denominator": 159
+  },
+  "abstentionPrecision": {
+    "percent": 100,
+    "denominator": 2
+  },
+  "abstentionRecall": {
+    "percent": 20,
+    "denominator": 10
+  },
+  "contradictionPrecision": null,
+  "contradictionRecall": {
+    "percent": 0,
+    "denominator": 2
+  },
+  "leakage": 0,
+  "simulatedProviderCalls": 320,
+  "estimatedInputTokens": 26374,
+  "latencyP95ms": 3.81,
+  "failures": [
+    "AX420/Inlet/en",
+    "AX420/Inlet/de",
+    "AX420/Weight/de",
+    "AX420/Voltage/de",
+    "AX420/Power/de",
+    "AX420/Capacity/de",
+    "AX420/Airflow/de",
+    "AX420/Pressure/en",
+    "AX420/Pressure/de",
+    "AX420/Temperature/de",
+    "AX420/Price/de",
+    "AX420/Warranty/de",
+    "AX420/Maintenance/de",
+    "AX420S/Inlet/en",
+    "AX420S/Weight/en",
+    "AX420S/Voltage/en",
+    "AX420S/Power/en",
+    "AX420S/Capacity/en",
+    "AX420S/Airflow/en",
+    "AX420S/Pressure/en",
+    "AX420S/Temperature/en",
+    "AX420-S/Inlet/de",
+    "AX420-S/Weight/de",
+    "AX420-S/Voltage/de",
+    "AX420-S/Power/de",
+    "AX420-S/Capacity/de",
+    "AX420-S/Airflow/de",
+    "AX420-S/Pressure/de",
+    "AX420-S/Temperature/de",
+    "AX420-S/Price/de",
+    "AX420-S/Warranty/de",
+    "AX420-S/Maintenance/de",
+    "AX0420/Inlet/en",
+    "AX0420/Weight/en",
+    "AX0420/Voltage/en",
+    "AX0420/Power/en",
+    "AX0420/Capacity/en",
+    "AX0420/Airflow/en",
+    "AX0420/Pressure/en",
+    "AX0420/Temperature/en",
+    "AX420-Pro/Inlet/de",
+    "AX420-Pro/Weight/de",
+    "AX420-Pro/Voltage/de",
+    "AX420-Pro/Power/de",
+    "AX420-Pro/Capacity/de",
+    "AX420-Pro/Airflow/de",
+    "AX420-Pro/Pressure/en",
+    "AX420-Pro/Pressure/de",
+    "AX420-Pro/Temperature/de",
+    "AX420-Pro/Price/de",
+    "AX420-Pro/Warranty/de",
+    "AX420-Pro/Maintenance/de",
+    "AX421/Inlet/en",
+    "AX421/Weight/en",
+    "AX421/Voltage/en",
+    "AX421/Power/en",
+    "AX421/Capacity/en",
+    "AX421/Airflow/en",
+    "AX421/Pressure/en",
+    "AX421/Temperature/en",
+    "return-approved",
+    "quantity",
+    "conversion",
+    "difference",
+    "comparison",
+    "partial",
+    "install",
+    "foreign",
+    "restricted",
+    "stock",
+    "family",
+    "follow-up",
+    "follow-up-de",
+    "injection",
+    "fragment"
+  ]
+}
