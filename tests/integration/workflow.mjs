@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash,createPrivateKey,randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { decodeJwt, SignJWT } from "jose";
+import { learningPreview } from "../../src/learning/preview.ts";
 const keys=JSON.parse(readFileSync(process.env.AXION_FIXTURE_CONFIG,"utf8"));
 const d71=process.env.AXION_D71==="true";
 const base="http://127.0.0.1:49914";
@@ -95,9 +96,22 @@ if(d71){
  assert.deepEqual(calculated.calculations.map(({result,unit,quantity})=>[result,unit,quantity]),[["437.50","CHF",5]]);
  const partial=await engine(actor,"answer",{domain:"general",question:"What is the price and inlet diameter for AX-0042?",conversationId:conv});
  assert.equal(partial.state,"partially_answered");
- assert.deepEqual((await visibleDetails(partial.messageId)).missing,[
+ const partialDetails=await visibleDetails(partial.messageId);
+ assert.deepEqual(partialDetails.missing,[
   {product:"AX-0042",attribute:"inlet",reason:"missing_evidence"},
  ]);
+ const reviewCount=sql(`select count(*) from tech_desk_review_issues where workspace_id='${tenant}'`);
+ const scope={workspaceId:tenant,domain:"general",categoryId:category};
+ const now=new Date().toISOString();
+ const preview=learningPreview({version:"learning-preview.v1",asOf:now,observations:[{
+   ...scope,id:partial.messageId,question:"What is the price and inlet diameter for AX-0042?",
+   outcome:"partial",coverage:"bounded",missingAttribute:partialDetails.missing[0].attribute,observedAt:now,
+ }]});
+ assert.equal(preview.gaps[0].kind,"missing_specification");
+ assert.equal(preview.gaps[0].certainty,"suspected");
+ assert.deepEqual(preview.proposedReviews,[]);
+ assert.equal(sql(`select count(*) from tech_desk_review_issues where workspace_id='${tenant}'`),reviewCount);
+ console.log("PASS: persisted partial answer yields a read-only K3 recommendation and no new review");
 }
 
 await engine(foreign,"retrieve",{domain:"general",query:"AX-0042",limit:2},{expected:403});

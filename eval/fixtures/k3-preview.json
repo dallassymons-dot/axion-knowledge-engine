@@ -1,0 +1,57 @@
+{
+  "version": "learning-preview.v1",
+  "asOf": "2026-12-14T12:00:00Z",
+  "observations": [
+    {
+      "workspaceId": "fictional-rosenwerk",
+      "domain": "technical",
+      "categoryId": "pump",
+      "id": "question-1",
+      "question": "What is the weight of RW/039?",
+      "observedAt": "2026-12-14T10:00:00Z",
+      "outcome": "unanswered",
+      "coverage": "complete"
+    },
+    {
+      "workspaceId": "fictional-rosenwerk",
+      "domain": "technical",
+      "categoryId": "pump",
+      "id": "question-2",
+      "question": "Wie schwer ist der RW/039?",
+      "observedAt": "2026-12-14T11:00:00Z",
+      "outcome": "unanswered",
+      "coverage": "complete"
+    }
+  ],
+  "experts": [
+    {
+      "workspaceId": "fictional-rosenwerk",
+      "domain": "technical",
+      "categoryId": "pump",
+      "id": "fictional-category-expert",
+      "role": "assigned",
+      "active": true,
+      "authorised": true
+    }
+  ],
+  "policies": [
+    {
+      "workspaceId": "fictional-rosenwerk",
+      "domain": "technical",
+      "categoryId": "pump",
+      "attributes": [
+        { "name": "weight", "applicability": "required", "importance": "important" }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "workspaceId": "fictional-rosenwerk",
+      "domain": "technical",
+      "categoryId": "pump",
+      "identity": "RW/039",
+      "coverage": "complete",
+      "facts": []
+    }
+  ]
+}

@@ -50,3 +50,15 @@ See [Dashboard handover — Knowledge Engine K2](docs/dashboard-handover-k2.md) 
 ## K2.1
 
 The engine negotiates D7.1 hybrid retrieval, labelled claim persistence and authorised conversation context while keeping the public `knowledge.v1` envelope. Set both service flags only on a compatible Hub. The default candidate limit is 16. See the [integration and rollout notes](docs/k21-integration.md) and [K2.1 benchmark results](eval/results/k21/README.md).
+
+## K3 learning preview
+
+Run the deterministic [Rosenwerk evaluation](eval/k3-cases.ts) with `npm run eval:k3`. To inspect a read-only proposal:
+
+```sh
+npm run learning:preview -- --dry-run eval/fixtures/k3-preview.json
+```
+
+Use an authorised local snapshot shaped by [the closed schema](src/learning/model.ts). Keep exported observations and source references private. A bounded search remains provisional. Only provide `coverage: "complete"` after authorised inventory inspection of the specific fact. `missingAttribute` can focus a persisted partial answer on its actual gap. Preview exposes opaque references and scope conditions so a reviewer can trace proposals to their authorised originals.
+
+The K3 command has no HTTP route, persistence, assignment or delivery capability. [Results](eval/results/k3/README.md) and the [Dashboard handover](docs/dashboard-handover-k3.md) cover the D7.1 integration evidence and pending broker work.
