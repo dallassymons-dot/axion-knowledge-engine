@@ -1,0 +1,74 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { extractDocument } from "./extraction.ts";
+import { InvalidDocument, leaseSchema, matchesLease, vector, type Broker, type Lease } from "./broker.ts";
+import { Fault, type KnowledgeRequest } from "./security.ts";
+
+const ack = z.strictObject({ ok: z.literal(true) });
+const publication = z.strictObject({ jobId: z.uuid(), status: z.enum(["succeeded","failed"]) });
+const failure = z.strictObject({ jobId: z.uuid(), status: z.enum(["queued", "failed"]) });
+const embeddings = z.strictObject({ model: z.string().trim().min(1).max(150), vectors: z.array(vector).min(1).max(8) });
+
+export async function ingest(request: KnowledgeRequest, capability: string, broker: Broker) {
+  const lease = await broker.call(capability, "claim", request.payload, leaseSchema);
+  if (!matchesLease(lease, request)) throw new Fault("CONFLICT", 409);
+
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]);
+  let pendingHeartbeat: Promise<void> | undefined;
+  const timer = setInterval(() => {
+    if (pendingHeartbeat || signal.aborted) return;
+    pendingHeartbeat = broker.call(capability, "heartbeat", { lease }, ack, signal)
+      .then(() => undefined, (error: unknown) => controller.abort(error))
+      .finally(() => { pendingHeartbeat = undefined; });
+  }, lease.heartbeatMs);
+  let publishing = false;
+
+  try {
+    const { bytes, mime } = await broker.document(capability, lease, signal);
+    const passages = await extractDocument(bytes, mime, signal);
+    const records = [];
+    let model: string | undefined;
+    for (let offset = 0; offset < passages.length; offset += 8) {
+      signal.throwIfAborted();
+      const batch = passages.slice(offset, offset + 8);
+      const result = await broker.call(capability, "embed", { lease, offset, inputs: batch.map(({ body }) => body) }, embeddings, signal);
+      if (result.vectors.length !== batch.length || (model && model !== result.model))
+        throw new Fault("PROVIDER_UNAVAILABLE", 503, true);
+      model = result.model;
+      records.push(...batch.map((passage, index) => ({
+        ...passage, ordinal: offset + index, embedding: result.vectors[index].map((value) => Number(value.toPrecision(6))),
+      })));
+    }
+    const publicationBody = { lease, model, passages: records, contentSha256: createHash("sha256").update(bytes).digest("hex") };
+    if (Buffer.byteLength(JSON.stringify(publicationBody)) > 4_000_000) throw new InvalidDocument("invalid_document");
+    clearInterval(timer);
+    await pendingHeartbeat;
+    signal.throwIfAborted();
+    try {
+      await broker.call(capability, "heartbeat", { lease }, ack, signal);
+    } catch (error) {
+      controller.abort(error);
+      throw error;
+    }
+    publishing = true;
+    // One broker transaction owns publication and verifies the current lease at commit.
+    const result = await broker.call(capability, "complete", publicationBody, publication, signal);
+    return requireJob(result, lease);
+  } catch (error) {
+    clearInterval(timer);
+    await pendingHeartbeat;
+    // An ambiguous publication result is recovered via broker idempotency/status. Never overwrite it with failure.
+    if (publishing || controller.signal.aborted || (error instanceof Fault && [401, 403, 409].includes(error.status))) throw error;
+    const errorCode = error instanceof InvalidDocument ? error.code :
+      error instanceof Fault && error.code === "PROVIDER_UNAVAILABLE" ? "provider_unavailable" : "processing_failed";
+    return requireJob(await broker.call(capability, "fail", { lease, errorCode }, failure), lease);
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+function requireJob<T extends { jobId: string }>(result: T, lease: Lease): T {
+  if (result.jobId !== lease.jobId) throw new Fault("CONFLICT", 409);
+  return result;
+}

@@ -1,0 +1,14 @@
+import { z } from "zod";
+import { httpBroker } from "./broker.ts";
+import { verifyAssertions } from "./security.ts";
+import { knowledgeServer } from "./server.ts";
+
+const config = z.object({
+  HUB_ISSUER: z.string().min(1), HUB_KEYS_JSON: z.string().min(1),
+  HUB_BROKER_ORIGIN: z.url(), HUB_BROKER_ADMISSION_TOKEN: z.string().min(1),
+  PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+}).parse(process.env);
+const keys = z.record(z.string(), z.string()).parse(JSON.parse(config.HUB_KEYS_JSON));
+const server = knowledgeServer(verifyAssertions(config.HUB_ISSUER, keys),
+  httpBroker(config.HUB_BROKER_ORIGIN, config.HUB_BROKER_ADMISSION_TOKEN, fetch, process.env.NODE_ENV !== "production" && process.env.AXION_KNOWLEDGE_LOCAL_TEST === "true"));
+server.listen(config.PORT, "127.0.0.1", () => console.log(`Axion Knowledge engine listening on ${config.PORT}`));
