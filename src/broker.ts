@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createHash } from "node:crypto";
 import { citation } from "./contract.ts";
 import { collectBytes, Fault, type KnowledgeRequest } from "./security.ts";
 
@@ -28,6 +29,14 @@ export type Broker = {
   document(capability: string, lease: Lease, signal: AbortSignal): Promise<{ mime: string; bytes: Buffer }>;
 };
 
+const transferType = "application/vnd.axion.leased-document+json";
+const transferDescriptor = z.strictObject({
+  workspaceId: z.uuid(), documentId: z.uuid(), versionId: z.uuid(), jobId: z.uuid(),
+  leaseId: scopedToken, attempt: z.int().min(1).max(3), ticket: scopedToken,
+  expiresAt: z.iso.datetime(), size: z.int().positive().max(documentLimit),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/), mime: z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/).max(120),
+});
+
 type BrokerRoute = "claim" | "heartbeat" | "complete" | "fail" | "status" | "retrieve" | "trusted-match" |
   "select-evidence" | "embed" | "save-answer" | "escalate" | "submit-trusted-answer" | "correct" | "settle";
 
@@ -37,12 +46,16 @@ const failures: Record<number, Fault> = {
   429: new Fault("RATE_LIMITED", 429, true), 503: new Fault("PROVIDER_UNAVAILABLE", 503, true),
 };
 
-export function httpBroker(origin: string, credential: string, fetcher: typeof fetch = fetch, allowLocal = false): Broker {
+export function httpBroker(origin: string, credential: string, fetcher: typeof fetch = fetch, allowLocal = false, transferOrigin?: string): Broker {
   const url = new URL(origin);
   const local = allowLocal && url.protocol === "http:" && url.hostname === "127.0.0.1";
   if ((!local && url.protocol !== "https:") || url.pathname !== "/" || url.username || url.password || url.search || url.hash)
     throw new Error("A fixed HTTPS broker origin is required");
   if (!scopedToken.safeParse(credential).success) throw new Error("A broker admission credential is required");
+  const transfer = transferOrigin ? new URL(transferOrigin) : undefined;
+  if (transfer && (transfer.protocol !== "https:" || transfer.pathname !== "/" ||
+    transfer.username || transfer.password || transfer.search || transfer.hash || transfer.origin === url.origin))
+    throw new Error("A distinct fixed HTTPS transfer origin is required");
 
   async function post(route: "admit" | "document" | BrokerRoute, token: string, input: unknown, signal?: AbortSignal) {
     const timeout = AbortSignal.timeout(25000);
@@ -74,6 +87,50 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
     }
   }
 
+  async function leasedDocument(response: Response, lease: Lease, signal: AbortSignal) {
+    if (!transfer) {
+      await response.body?.cancel();
+      throw new Fault("PROCESSING_FAILED", 502);
+    }
+    let descriptor: z.infer<typeof transferDescriptor>;
+    try {
+      descriptor = transferDescriptor.parse(JSON.parse((await collectBytes(response.body, 4096)).toString("utf8")));
+    } catch {
+      throw new Fault("PROCESSING_FAILED", 502);
+    }
+    const remaining = Date.parse(descriptor.expiresAt) - Date.now();
+    if (remaining <= 0 || remaining > 45000 || descriptor.leaseId !== lease.lease ||
+      descriptor.workspaceId !== lease.workspaceId || descriptor.documentId !== lease.documentId ||
+      descriptor.versionId !== lease.versionId || descriptor.jobId !== lease.jobId || descriptor.attempt !== lease.attempt)
+      throw new Fault("CONFLICT", 409);
+    // The broker provides a ticket and scoped identifiers. The configured service determines the destination.
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(Math.min(25000, remaining))]);
+    const asset = await fetcher(new URL(`/v1/knowledge/documents/${lease.versionId}`, transfer), {
+      method: "GET", redirect: "error", cache: "no-store", signal: deadline,
+      headers: { Authorization: `Bearer ${descriptor.ticket}` },
+    }).catch(() => {
+      if (signal.aborted) throw signal.reason;
+      throw new Fault("PROCESSING_FAILED", 502, true);
+    });
+    if (!asset.ok) {
+      await asset.body?.cancel();
+      throw failures[asset.status] ?? new Fault("PROCESSING_FAILED", 502, asset.status >= 500);
+    }
+    const mime = asset.headers.get("content-type")?.split(";")[0].toLowerCase();
+    const length = asset.headers.get("content-length");
+    if (mime !== descriptor.mime || (length !== null && length !== String(descriptor.size))) {
+      await asset.body?.cancel();
+      throw new InvalidDocument("invalid_document");
+    }
+    const bytes = await collectBytes(asset.body, descriptor.size).catch((error: unknown) => {
+      if (error instanceof Fault) throw new InvalidDocument("invalid_document");
+      throw error;
+    });
+    if (bytes.length !== descriptor.size || createHash("sha256").update(bytes).digest("hex") !== descriptor.sha256)
+      throw new InvalidDocument("invalid_document");
+    return { bytes, mime };
+  }
+
   return {
     async admit(assertion, raw) {
       return json(await post("admit", credential, { assertion, requestBase64: raw.toString("base64") }), admissionSchema);
@@ -84,6 +141,12 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
     async document(capability, lease, signal) {
       const response = await post("document", capability, lease, signal);
       const mime = response.headers.get("content-type")?.split(";")[0].toLowerCase() ?? "";
+      if (mime === transferType) return leasedDocument(response, lease, signal);
+      const length = Number(response.headers.get("content-length"));
+      if (length > documentLimit) {
+        await response.body?.cancel();
+        throw new InvalidDocument("invalid_document");
+      }
       try {
         return { mime, bytes: await collectBytes(response.body, documentLimit) };
       } catch (error) {

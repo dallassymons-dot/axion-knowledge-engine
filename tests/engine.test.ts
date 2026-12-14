@@ -9,7 +9,8 @@ import { knowledgeServer } from "../src/server.ts";
 import { Fault, verifyAssertions } from "../src/security.ts";
 import { httpBroker, type Broker, type Lease } from "../src/broker.ts";
 import { extractDocument } from "../src/extraction.ts";
-import { exactProductEvidence, priceEvidence } from "../src/product-evidence.ts";
+import { exactProductEvidence } from "../src/product-evidence.ts";
+import { assess } from "../src/reasoning.ts";
 
 const keys = generateKeyPairSync("ed25519");
 const issuer = "axion-hub-test";
@@ -53,6 +54,7 @@ function fixture() {
   let wrongScope = false;
   let errorCode: string | undefined;
   let jobState = "queued";
+  let unavailable = false;
   let saved: unknown;
   let passages = [source];
   let proposed = [{ passageId: randomUUID(), quote: "Fake passage" }, { passageId, quote: "Made up" },
@@ -117,7 +119,10 @@ function fixture() {
           result = { jobId, status: jobState, ...(jobState === "failed" ? { errorCode } : {}) };
           break;
         case "heartbeat": result = { ok: true }; break;
-        case "retrieve": result = { passages }; break;
+        case "retrieve":
+          if (unavailable) throw new Fault("PROVIDER_UNAVAILABLE", 503, true);
+          result = { passages };
+          break;
         case "trusted-match":
           result = trusted ? { trustedAnswerId: randomUUID(), answer: "Expert verified response", citations: [] } : null;
           break;
@@ -141,6 +146,7 @@ function fixture() {
   };
   return {
     broker, calls, get saved() { return saved; }, get published() { return published; },
+    disableProvider: () => { unavailable = true; },
     recall: (current: typeof passages, quotes: typeof proposed = []) => { passages = current; proposed = quotes; },
     revoke: () => { allowed = false; }, trust: () => { trusted = true; },
     loseLease: () => { loseLease = true; }, loseAcknowledgement: () => { ambiguousCommit = true; },
@@ -299,6 +305,15 @@ test("CSV and Excel keep product identifiers, prices, headers and source rows", 
 
 const ask = (question: string) => request("answer", { domain: "technical", conversationId, question });
 
+test("provider outages return a retryable error without saving an unsupported answer", () =>
+  withServer(async (send, store) => {
+    store.disableProvider();
+    const response = await send(ask("What pressure is AX-0042 rated for?"));
+    assert.equal(response.status, 503);
+    assert.deepEqual(response.body.payload, { code: "PROVIDER_UNAVAILABLE", retryable: true });
+    assert.ok(!store.calls.includes("save-answer"));
+  }));
+
 test("returns the exact price with its citation and reports contradictory prices for that SKU", () => withServer(async (send, store) => {
   const csv = await readFile(new URL("./fixtures/alder-price-list.csv", import.meta.url));
   const rows = (await extractDocument(csv, "text/csv", new AbortController().signal)).slice(1).map((row) =>
@@ -306,7 +321,7 @@ test("returns the exact price with its citation and reports contradictory prices
   const [ax42, ax420, conflicting] = rows;
   const question = "How much is AX-0042?";
   assert.deepEqual(exactProductEvidence(question, rows), [ax42, conflicting]);
-  assert.equal(priceEvidence(question, [ax42, { ...ax42, excerpt: ax42.excerpt.replace("87.50", "87.500") }])?.conflicting, false);
+  assert.equal(assess(question, [ax42, { ...ax42, excerpt: ax42.excerpt.replace("87.50", "87.500") }]).state, "source_backed");
   store.recall([ax420, ax42]);
   const answer = await send(ask(question));
   assert.equal(answer.body.payload.state, "source_backed");

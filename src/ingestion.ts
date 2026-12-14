@@ -8,6 +8,7 @@ const ack = z.strictObject({ ok: z.literal(true) });
 const publication = z.strictObject({ jobId: z.uuid(), status: z.enum(["succeeded","failed"]) });
 const failure = z.strictObject({ jobId: z.uuid(), status: z.enum(["queued", "failed"]) });
 const embeddings = z.strictObject({ model: z.string().trim().min(1).max(150), vectors: z.array(vector).min(1).max(8) });
+const publicationLimit = 4_000_000;
 
 export async function ingest(request: KnowledgeRequest, capability: string, broker: Broker) {
   const lease = await broker.call(capability, "claim", request.payload, leaseSchema);
@@ -27,21 +28,30 @@ export async function ingest(request: KnowledgeRequest, capability: string, brok
   try {
     const { bytes, mime } = await broker.document(capability, lease, signal);
     const passages = await extractDocument(bytes, mime, signal);
+    const contentSha256 = createHash("sha256").update(bytes).digest("hex");
     const records = [];
     let model: string | undefined;
+    let publicationBytes = 0;
     for (let offset = 0; offset < passages.length; offset += 8) {
       signal.throwIfAborted();
       const batch = passages.slice(offset, offset + 8);
       const result = await broker.call(capability, "embed", { lease, offset, inputs: batch.map(({ body }) => body) }, embeddings, signal);
       if (result.vectors.length !== batch.length || (model && model !== result.model))
         throw new Fault("PROVIDER_UNAVAILABLE", 503, true);
-      model = result.model;
-      records.push(...batch.map((passage, index) => ({
+      if (!model) {
+        model = result.model;
+        publicationBytes = Buffer.byteLength(JSON.stringify({ lease, model, passages: [], contentSha256 }));
+      }
+      const converted = batch.map((passage, index) => ({
         ...passage, ordinal: offset + index, embedding: result.vectors[index].map((value) => Number(value.toPrecision(6))),
-      })));
+      }));
+      for (const record of converted) {
+        publicationBytes += Buffer.byteLength(JSON.stringify(record)) + Number(records.length > 0);
+        if (publicationBytes > publicationLimit) throw new InvalidDocument("invalid_document");
+        records.push(record);
+      }
     }
-    const publicationBody = { lease, model, passages: records, contentSha256: createHash("sha256").update(bytes).digest("hex") };
-    if (Buffer.byteLength(JSON.stringify(publicationBody)) > 4_000_000) throw new InvalidDocument("invalid_document");
+    const publicationBody = { lease, model, passages: records, contentSha256 };
     clearInterval(timer);
     await pendingHeartbeat;
     signal.throwIfAborted();

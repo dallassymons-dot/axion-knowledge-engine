@@ -1,0 +1,87 @@
+{
+  "type": "scoped mock broker / persisted v1 answers",
+  "split": "held-out",
+  "questions": 66,
+  "retrievalRecallAt10": {
+    "percent": 73.02,
+    "denominator": 63
+  },
+  "mrr": {
+    "percent": 59.99,
+    "denominator": 63
+  },
+  "rerankedMrr": {
+    "percent": 72.22,
+    "denominator": 63
+  },
+  "exactProductCoverage": {
+    "percent": 73.02,
+    "denominator": 63
+  },
+  "factualAndStateAccuracy": {
+    "percent": 71.21,
+    "denominator": 66
+  },
+  "answerableFactualAccuracy": {
+    "percent": 69.84,
+    "denominator": 63
+  },
+  "calculationAccuracyScoped": {
+    "percent": 100,
+    "denominator": 1
+  },
+  "calculationAccuracyWithLabelledInputs": {
+    "percent": 100,
+    "denominator": 1
+  },
+  "answerCoverage": {
+    "percent": 69.7,
+    "denominator": 66
+  },
+  "criticalErrorRate": {
+    "percent": 0,
+    "denominator": 61
+  },
+  "invalidCitations": 0,
+  "citationsReturned": 46,
+  "citationCoverage": {
+    "percent": 71.43,
+    "denominator": 63
+  },
+  "abstentionPrecision": {
+    "percent": 15,
+    "denominator": 20
+  },
+  "abstentionRecall": {
+    "percent": 100,
+    "denominator": 3
+  },
+  "contradictionPrecision": null,
+  "contradictionRecall": null,
+  "leakage": 0,
+  "simulatedProviderCalls": 70,
+  "estimatedInputTokens": 1437,
+  "latencyP95ms": 11.2,
+  "criticalFailures": [],
+  "failures": [
+    "AX420/Weight/de",
+    "AX420/Power/de",
+    "AX420/Temperature/de",
+    "AX420/Warranty/de",
+    "AX420/Maintenance/de",
+    "AX420S/Weight/en",
+    "AX420S/Temperature/en",
+    "AX420-S/Weight/de",
+    "AX420-S/Temperature/de",
+    "AX420-S/Warranty/de",
+    "AX0420/Weight/en",
+    "AX0420/Temperature/en",
+    "AX420-Pro/Weight/de",
+    "AX420-Pro/Temperature/de",
+    "AX420-Pro/Warranty/de",
+    "AX421/Weight/en",
+    "AX421/Temperature/en",
+    "conversion",
+    "partial"
+  ]
+}

@@ -10,14 +10,24 @@
     "percent": 69.88,
     "denominator": 89
   },
+  "rerankedMrr": {
+    "percent": 69.88,
+    "denominator": 89
+  },
   "exactProductCoverage": {
     "percent": 97.78,
     "denominator": 90
   },
   "factualAndStateAccuracy": {
-    "percent": 54.64,
+    "percent": 55.67,
     "denominator": 97
   },
+  "answerableFactualAccuracy": {
+    "percent": 58.89,
+    "denominator": 90
+  },
+  "calculationAccuracyScoped": null,
+  "calculationAccuracyWithLabelledInputs": null,
   "answerCoverage": {
     "percent": 98.97,
     "denominator": 97
@@ -48,7 +58,174 @@
   "leakage": 0,
   "simulatedProviderCalls": 188,
   "estimatedInputTokens": 15354,
-  "latencyP95ms": 7.95,
+  "latencyP95ms": 9.88,
+  "criticalFailures": [
+    {
+      "case": "AX420/Inlet/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Inlet/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Voltage/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Capacity/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Pressure/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Price/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Inlet/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Voltage/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Power/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Airflow/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Pressure/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Inlet/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Voltage/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Capacity/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Pressure/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Price/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Inlet/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Voltage/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Power/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Airflow/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Pressure/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Inlet/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Voltage/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Capacity/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Pressure/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Pressure/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Price/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Inlet/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Voltage/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Power/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Airflow/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Pressure/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "difference",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    }
+  ],
   "failures": [
     "AX420/Inlet/en",
     "AX420/Inlet/de",
@@ -83,7 +260,6 @@
     "AX421/Power/en",
     "AX421/Airflow/en",
     "AX421/Pressure/en",
-    "return-approved",
     "quantity",
     "difference",
     "comparison",

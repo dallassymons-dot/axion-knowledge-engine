@@ -10,7 +10,8 @@
     "start": "node src/main.ts",
     "test": "node --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "eval": "node eval/run.ts"
+    "eval": "node eval/run.ts",
+    "eval:live": "node eval/live.ts"
   },
   "dependencies": {
     "jose": "^6",

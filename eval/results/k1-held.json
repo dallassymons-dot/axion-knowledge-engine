@@ -10,6 +10,10 @@
     "percent": 59.99,
     "denominator": 63
   },
+  "rerankedMrr": {
+    "percent": 59.99,
+    "denominator": 63
+  },
   "exactProductCoverage": {
     "percent": 100,
     "denominator": 63
@@ -18,6 +22,12 @@
     "percent": 53.03,
     "denominator": 66
   },
+  "answerableFactualAccuracy": {
+    "percent": 53.97,
+    "denominator": 63
+  },
+  "calculationAccuracyScoped": null,
+  "calculationAccuracyWithLabelledInputs": null,
   "answerCoverage": {
     "percent": 98.48,
     "denominator": 66
@@ -45,7 +55,149 @@
   "leakage": 0,
   "simulatedProviderCalls": 132,
   "estimatedInputTokens": 11020,
-  "latencyP95ms": 7.23,
+  "latencyP95ms": 4.63,
+  "criticalFailures": [
+    {
+      "case": "AX420/Weight/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Power/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Airflow/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Temperature/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Warranty/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420/Maintenance/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Weight/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Capacity/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420S/Temperature/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Weight/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Power/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Airflow/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Temperature/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Warranty/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-S/Maintenance/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Weight/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Capacity/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX0420/Temperature/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Weight/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Power/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Airflow/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Temperature/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Warranty/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX420-Pro/Maintenance/de",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Weight/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Capacity/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "AX421/Temperature/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    },
+    {
+      "case": "conversion",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    }
+  ],
   "failures": [
     "AX420/Weight/de",
     "AX420/Power/de",
