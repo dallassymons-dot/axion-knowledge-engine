@@ -5,6 +5,9 @@ import { Fault, type KnowledgeRequest } from "./security.ts";
 import { ingest } from "./ingestion.ts";
 import { assess, selectQuotes } from "./reasoning.ts";
 import { understand } from "./query.ts";
+import { resolveFollowUp } from "./conversation.ts";
+import { brokerV2Responses, parseBrokerV2Request, type BrokerV2Operation } from "./broker-v2.ts";
+import { structuredAnswer } from "./structured-answer.ts";
 
 const jobStatus = z.discriminatedUnion("status", [
   z.strictObject({ jobId: z.uuid(), status: z.enum(["queued", "processing", "succeeded"]) }),
@@ -22,7 +25,9 @@ const message = z.strictObject({ messageId: z.uuid() });
 const review = z.strictObject({ issueId: z.uuid(), status: z.literal("open") });
 const verified = z.strictObject({ answerId: z.uuid(), state: z.literal("verified") });
 
-export async function runKnowledge(request: KnowledgeRequest, cap: string, broker: Broker) {
+export const hybridAnswerLimit = 16;
+export async function runKnowledge(request: KnowledgeRequest, cap: string, broker: Broker,
+  capabilities: readonly BrokerV2Operation[] = [], answerLimit = hybridAnswerLimit) {
   const { payload, operation } = request;
   switch (operation) {
     case "ingest":
@@ -33,11 +38,16 @@ export async function runKnowledge(request: KnowledgeRequest, cap: string, broke
       return result;
     }
     case "retrieve": {
-      const { limit } = payload as { limit: number };
+      const { limit, query } = payload as { limit: number; query: string };
+      if (capabilities.includes("retrieve-v2")) {
+        const { passages } = await retrieveHybrid(cap, broker, query, limit);
+        // Metadata remains internal to the negotiated broker.
+        return { passages: passages.map(({ metadata: _metadata, ...source }) => source) };
+      }
       return broker.call(cap, "retrieve", payload, z.strictObject({ passages: z.array(excerpt).max(limit) }));
     }
     case "answer":
-      return answer(payload as { domain: string; question: string; conversationId: string }, cap, broker);
+      return answer(payload as { domain: string; question: string; conversationId: string }, cap, broker, capabilities, answerLimit);
     case "escalate":
       return broker.call(cap, "escalate", payload, review);
     case "submit_trusted_answer":
@@ -47,7 +57,13 @@ export async function runKnowledge(request: KnowledgeRequest, cap: string, broke
   }
 }
 
-async function answer(input: { domain: string; question: string; conversationId: string }, cap: string, broker: Broker) {
+async function retrieveHybrid(cap: string, broker: Broker, query: string, limit: number) {
+  return broker.call(cap, "retrieve-v2", parseBrokerV2Request("retrieve-v2", { query, limit }),
+    brokerV2Responses["retrieve-v2"].refine(({ passages }) => passages.length <= limit));
+}
+
+async function answer(input: { domain: string; question: string; conversationId: string }, cap: string, broker: Broker,
+  capabilities: readonly BrokerV2Operation[], answerLimit: number) {
   const trusted = await broker.call(cap, "trusted-match", input, trustedMatch);
   if (trusted) {
     const result = { state: "verified", answer: trusted.answer, citations: trusted.citations } as const;
@@ -57,11 +73,16 @@ async function answer(input: { domain: string; question: string; conversationId:
     return { messageId, ...result };
   }
 
-  const query = understand(input.question);
+  let query = understand(input.question);
+  const hybrid = capabilities.includes("retrieve-v2");
+  if (query.followUp && hybrid && capabilities.includes("context")) {
+    const { turns } = await broker.call(cap, "context", { conversationId: input.conversationId, limit: 4 }, brokerV2Responses.context);
+    query = resolveFollowUp(query, turns.map(({ userQuestion }) => userQuestion));
+  }
   const { passages } = query.followUp || (query.family && !query.products.length) ? { passages: [] } :
-    await broker.call(cap, "retrieve", {
-    domain: input.domain, query: input.question, limit: 8,
-  }, z.strictObject({ passages: z.array(excerpt).max(8) }));
+    hybrid ? await retrieveHybrid(cap, broker, query.original, answerLimit) :
+    await broker.call(cap, "retrieve", { domain: input.domain, query: input.question, limit: 8 },
+      z.strictObject({ passages: z.array(excerpt).max(8) }));
   if (new Set(passages.map(({ passageId }) => passageId)).size !== passages.length)
     throw new Fault("PROCESSING_FAILED", 502);
   const assessment = assess(query, passages);
@@ -84,6 +105,13 @@ async function answer(input: { domain: string; question: string; conversationId:
     }));
   }
 
+  if (capabilities.includes("save-answer-v2")) {
+    const save = structuredAnswer(input.conversationId, assessment, [...lines]);
+    if (save) {
+      const { messageId } = await broker.call(cap, "save-answer-v2", save, brokerV2Responses["save-answer-v2"]);
+      return { messageId, state: save.state, answer: save.answer, citations: save.citations };
+    }
+  }
   const result = {
     state: lines.size ? (assessment.state === "conflicting_information" ? "conflicting_information" : "source_backed") : "unable_to_verify",
     answer: lines.size ? [...lines].join("\n\n") : null,

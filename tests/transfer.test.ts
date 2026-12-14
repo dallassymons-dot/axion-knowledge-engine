@@ -78,3 +78,12 @@ test("leased transfer rejects revocation, corrupt or oversized bytes, wrong MIME
     assert.equal(mock.calls.length, 2);
   }
 });
+
+test("leased transfer reads and verifies the full 20 MiB engine limit", async () => {
+  const large = Buffer.alloc(20 * 1024 * 1024, 65);
+  const sha256 = createHash("sha256").update(large).digest("hex");
+  const mock = fixture({ size: large.length, sha256 }, () => new Response(large, {
+    headers: { "content-type": "text/plain", "content-length": String(large.length) },
+  }));
+  assert.deepEqual((await mock.getDocument()).bytes, large);
+});

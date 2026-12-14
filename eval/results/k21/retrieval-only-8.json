@@ -1,0 +1,110 @@
+{
+  "type": "D7.1 SQL shortlist replay / mocked persistence and provider",
+  "corpus": "frozen K2",
+  "replayLimit": 8,
+  "split": "all",
+  "questions": 163,
+  "retrievalRecallAt10": {
+    "percent": 91.12,
+    "denominator": 152
+  },
+  "mrr": {
+    "percent": 70.6,
+    "denominator": 152
+  },
+  "rerankedMrr": {
+    "percent": 91.45,
+    "denominator": 152
+  },
+  "exactProductCoverage": {
+    "percent": 91.5,
+    "denominator": 153
+  },
+  "factualAndStateAccuracy": {
+    "percent": 87.73,
+    "denominator": 163
+  },
+  "answerableFactualAccuracy": {
+    "percent": 86.93,
+    "denominator": 153
+  },
+  "calculationAccuracyScoped": {
+    "percent": 100,
+    "denominator": 3
+  },
+  "calculationAccuracyWithLabelledInputs": {
+    "percent": 100,
+    "denominator": 3
+  },
+  "answerableCoverage": {
+    "percent": 92.16,
+    "denominator": 153
+  },
+  "correctProductIdentityAmongAccepted": {
+    "percent": 99.29,
+    "denominator": 141
+  },
+  "answerCoverage": {
+    "percent": 86.5,
+    "denominator": 163
+  },
+  "criticalErrorRate": {
+    "percent": 0.68,
+    "denominator": 147
+  },
+  "invalidCitations": 0,
+  "citationsReturned": 145,
+  "citationCoverage": {
+    "percent": 88.05,
+    "denominator": 159
+  },
+  "abstentionPrecision": {
+    "percent": 45.45,
+    "denominator": 22
+  },
+  "abstentionRecall": {
+    "percent": 100,
+    "denominator": 10
+  },
+  "contradictionPrecision": {
+    "percent": 100,
+    "denominator": 1
+  },
+  "contradictionRecall": {
+    "percent": 50,
+    "denominator": 2
+  },
+  "leakage": 0,
+  "simulatedProviderCalls": 160,
+  "estimatedInputTokens": 1687,
+  "latencyP95ms": 1.87,
+  "criticalFailures": [
+    {
+      "case": "AX421/Inlet/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    }
+  ],
+  "failures": [
+    "AX420/Pressure/de",
+    "AX420/Price/de",
+    "AX420/Warranty/de",
+    "AX420/Accessory/de",
+    "AX420/Maintenance/de",
+    "AX420-S/Price/de",
+    "AX420-S/Warranty/de",
+    "AX420-S/Accessory/de",
+    "AX420-S/Maintenance/de",
+    "AX420-Pro/Price/de",
+    "AX420-Pro/Warranty/de",
+    "AX420-Pro/Accessory/de",
+    "AX420-Pro/Maintenance/de",
+    "AX421/Inlet/en",
+    "quantity",
+    "conversion",
+    "difference",
+    "comparison",
+    "partial",
+    "install"
+  ]
+}

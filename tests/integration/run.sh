@@ -29,13 +29,17 @@ trap on_error ERR
 mkdir "$AXION_FIXTURE_DASHBOARD"
 git -C "$dashboard" archive "$revision" | tar -x -C "$AXION_FIXTURE_DASHBOARD"
 if [[ "${AXION_REPLAY_ONLY:-false}" != true ]]; then
-  (cd "$AXION_FIXTURE_DASHBOARD" && npm ci --no-fund --no-audit --cache "${AXION_NPM_CACHE:-$temporary/npm-cache}") >"$temporary/npm.log" 2>&1
+  (cd "$AXION_FIXTURE_DASHBOARD" &&
+    npm ci --no-fund --no-audit --cache "${AXION_NPM_CACHE:-$temporary/npm-cache}" &&
+    node --test tests/knowledge-contract.test.mjs $(test ! -f tests/knowledge-broker-d71.test.mjs || printf %s tests/knowledge-broker-d71.test.mjs)
+  ) >"$temporary/npm.log" 2>&1
+  printf 'PASS Dashboard contract tests\n'
 fi
 
 docker network create "$name" >/dev/null
 docker run -d --rm --name "$name-db" --network "$name" -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg17 >/dev/null
 for i in {1..45}; do
-  if docker exec "$name-db" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+  if docker exec "$name-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
   sleep 1
 done
 docker exec "$name-db" createdb -U postgres axion_http_test
@@ -72,13 +76,16 @@ for filename in platform_security.sql tech_desk_broker.sql self_service.sql know
   check="$AXION_FIXTURE_DASHBOARD/supabase/tests/$filename"
   if [[ -f "$check" ]]; then sql < "$check" >/dev/null; printf 'PASS %s\n' "$filename"; fi
 done
-if [[ -n "${AXION_REPLAY_OUT:-}" ]]; then
-  node "$AXION_FIXTURE_ENGINE/eval/d71-replay.mjs"     "$AXION_FIXTURE_DASHBOARD/supabase/tests/knowledge_broker_d71_replay.mjs" "$AXION_FIXTURE_ENGINE/eval/benchmark.ts" |
+replay() {
+  node "$AXION_FIXTURE_ENGINE/eval/d71-replay.mjs" \
+    "$AXION_FIXTURE_DASHBOARD/supabase/tests/knowledge_broker_d71_replay.mjs" "$AXION_FIXTURE_ENGINE/eval/$1.ts" |
     sql -At > "$temporary/replay.log"
-  sed -n '/^{"case":/p' "$temporary/replay.log" > "$AXION_REPLAY_OUT"
-  test -s "$AXION_REPLAY_OUT"
-  if [[ "${AXION_REPLAY_ONLY:-false}" == true ]]; then exit; fi
-fi
+  sed -n '/^{"case":/p' "$temporary/replay.log" > "$2"
+  test -s "$2"
+}
+if [[ -n "${AXION_REPLAY_OUT:-}" ]]; then replay benchmark "$AXION_REPLAY_OUT"; fi
+if [[ -n "${AXION_GENERALISATION_OUT:-}" ]]; then replay generalisation "$AXION_GENERALISATION_OUT"; fi
+if [[ "${AXION_REPLAY_ONLY:-false}" == true ]]; then exit; fi
 docker run -d --rm --name "$name-rest" --network "$name" -p 127.0.0.1:49913:3000 \
   -e "PGRST_DB_URI=postgres://postgres@$name-db:5432/axion_http_test" -e PGRST_DB_SCHEMAS=public \
   -e PGRST_DB_ANON_ROLE=anon -e "PGRST_JWT_SECRET=$fixture_key" postgrest/postgrest:v14.8 >/dev/null
@@ -90,3 +97,9 @@ node "$here/start.mjs" engine >"$temporary/engine.log" 2>&1 & workers+=("$!")
 ready http://127.0.0.1:3201/healthz
 ready http://127.0.0.1:3200/
 node "$here/workflow.mjs"
+if [[ "${AXION_D71:-false}" == true ]]; then
+  AXION_D71=false AXION_FIXTURE_ENGINE_PORT=3202 node "$here/start.mjs" engine >"$temporary/legacy.log" 2>&1 & workers+=("$!")
+  ready http://127.0.0.1:3202/healthz
+  AXION_D71=false AXION_FIXTURE_ENGINE_PORT=3202 node "$here/workflow.mjs"
+  printf 'PASS legacy engine admission against D7.1\n'
+fi

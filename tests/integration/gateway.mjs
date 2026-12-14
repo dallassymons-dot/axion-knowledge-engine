@@ -22,7 +22,7 @@ createServer(async (req, res) => {
     if (req.headers.authorization !== "Bearer " + secret) { res.writeHead(403).end(); return; }
     const version = Number(req.url.split("/").at(-1) === replacement);
     res.writeHead(200, { "content-type": "text/csv" }).end(
-      "Product Code,Price\nAX-0042," + (version ? "91.25" : "87.50") + "\nAX-00420,99.00\n");
+      "Product Code,Price,Currency,Tax\nAX-0042," + (version ? "91.25" : "87.50") + ",CHF,excluded\nAX-00420,99.00,CHF,excluded\n");
     return;
   }
   if (req.url === "/fixture/replacement" && req.method === "POST") {

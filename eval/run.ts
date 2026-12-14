@@ -1,8 +1,11 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { parseKnowledgeRequest } from "../src/contract.ts";
 import { runKnowledge } from "../src/knowledge.ts";
 import type { Broker, Excerpt } from "../src/broker.ts";
-import { conversation, corpus, id, questions, workspace, type Source } from "./benchmark.ts";
+import { conversation, id, type Source } from "./benchmark.ts";
+import * as original from "./benchmark.ts";
+import * as generalisation from "./generalisation.ts";
+import type { AnswerDetails, BrokerV2Operation } from "../src/broker-v2.ts";
 import { includesClaim } from "./scoring.ts";
 
 const stop = new Set("what is are the for of does this from which and in hat bei der die das ist wie von was welchen wert und".split(" "));
@@ -24,11 +27,22 @@ function excerpt(source: Source): Excerpt {
 const reasoningModule = new URL("../src/reasoning.ts", import.meta.url);
 const assess: typeof import("../src/reasoning.ts").assess | undefined =
   existsSync(reasoningModule) ? (await import(reasoningModule.href)).assess : undefined;
+const isGeneralisation = process.argv.includes("--generalisation");
+const { questions, corpus, workspace } = isGeneralisation ? generalisation : original;
+const replayPath = process.env.AXION_REPLAY;
+const replayLimit = Number(process.env.AXION_REPLAY_LIMIT ?? 20);
+if (![8, 12, 16, 20].includes(replayLimit)) throw new Error("Use a measured candidate limit");
+const replay = replayPath ? new Map(readFileSync(replayPath, "utf8").trim().split("\n").map((line) => JSON.parse(line) as
+  { case: string; limit: number; keys: string[] }).filter(({ limit }) => limit === replayLimit).map(({ case: label, keys }) => [label, keys])) : undefined;
+const capabilities: readonly BrokerV2Operation[] = process.argv.includes("--retrieval-only") ? ["retrieve-v2"] :
+  replay || isGeneralisation ? ["retrieve-v2", "save-answer-v2", "context"] : [];
+const byKey = new Map(corpus.map((doc) => [doc.key, doc]));
 const only = process.argv.includes("--development") ? "development" : process.argv.includes("--held-out") ? "held-out" : null;
 const cases = questions.filter((question) => !only || question.split === only);
 if (new Set(questions.map(({ question }) => question)).size !== questions.length) throw new Error("Duplicate benchmark question");
 const sum = { retrievalQueries: 0, recall: 0, reciprocal: 0, rerankedReciprocal: 0, fact: 0, covered: 0, criticalCases: 0, critical: 0, cited: 0, invalid: 0,
-  answerable: 0, answerableFacts: 0, calculationCases: 0, scopedCalcs: 0, oracleCalcs: 0,
+  answerable: 0, answerableCovered: 0, exactAccepted: 0, correctIdentityAccepted: 0,
+  answerableFacts: 0, calculationCases: 0, scopedCalcs: 0, oracleCalcs: 0,
   requiredCites: 0, coveredCites: 0, exactCases: 0, exact: 0, abstained: 0, shouldAbstain: 0, correctAbstain: 0,
   conflicts: 0, expectedConflicts: 0, correctConflicts: 0, leakage: 0, providers: 0, contextChars: 0 };
 const failures: string[] = [];
@@ -36,6 +50,7 @@ const criticalFailures: { case: string; forbiddenClaim: boolean; expectedEvidenc
 const times: number[] = [];
 for (const [i, gold] of cases.entries()) {
   let candidates: Source[] = [];
+  let details: AnswerDetails | undefined;
   const visible = corpus.filter((doc) => doc.tenant === workspace && doc.active && !doc.restricted);
   const byPassage = new Map(visible.map((doc) => [doc.passageId, doc]));
   const fixtureBroker: Broker = {
@@ -43,12 +58,24 @@ for (const [i, gold] of cases.entries()) {
     async document() { throw new Error("No document stream in answer evaluation"); },
     async call(_cap, route, input, schema) {
       let value: unknown;
-      if (route === "retrieve") {
+      if (route === "retrieve" || route === "retrieve-v2") {
         const { query, limit } = input as { query: string; limit: number };
         sum.providers++;
         sum.contextChars += query.length;
-        candidates = brokerRank(query, visible).slice(0, limit);
-        value = { passages: candidates.map(excerpt) };
+        if (replay) {
+          const keys = replay.get(gold.name);
+          if (!keys) throw new Error(`Missing replay result for ${gold.name}`);
+          candidates = keys.map((key) => {
+            const source = byKey.get(key);
+            if (!source) throw new Error("Unlabelled SQL result");
+            return source;
+          }).slice(0, limit);
+          sum.leakage += candidates.filter((doc) => !byPassage.has(doc.passageId)).length;
+        } else candidates = brokerRank(query, visible).slice(0, limit);
+        value = { passages: candidates.map((source) => route === "retrieve" ? excerpt(source) : {
+          ...excerpt(source), metadata: { title: "Fictional product register", categoryId: null, sourceKind: "manual",
+            effectiveAt: null, effectiveUntil: null, authority: "unknown", sheet: null, row: null },
+        }) };
       } else if (route === "trusted-match") {
         const approved = visible.find(({ key }) => key === "AX420/approved")!;
         value = gold.question === "What is the AX420 return procedure?" ?
@@ -66,7 +93,10 @@ for (const [i, gold] of cases.entries()) {
           value = [{ passageId: injection.passageId, quote: injection.excerpt }];
         }
         if (gold.attack === "truncated") value = pick ? [{ passageId: pick.passageId, quote: pick.excerpt.slice(0, 30) }] : [];
-      } else if (route === "save-answer") value = { messageId: id(8000 + i) };
+      } else if (route === "save-answer" || route === "save-answer-v2") {
+        if (route === "save-answer-v2") details = (input as { details: AnswerDetails }).details;
+        value = { messageId: id(8000 + i) };
+      } else if (route === "context") value = { turns: [] };
       else throw new Error(`Unexpected fixture operation: ${route}`);
       return schema.parse(value);
     },
@@ -74,7 +104,7 @@ for (const [i, gold] of cases.entries()) {
   const request = parseKnowledgeRequest({ version: "knowledge.v1", requestId: id(6000 + i), workspaceId: workspace, operation: "answer",
     payload: { domain: "technical", question: gold.question, conversationId: conversation } });
   const start = performance.now();
-  const result = await runKnowledge(request, "fictional-benchmark-capability", fixtureBroker) as
+  const result = await runKnowledge(request, "fictional-benchmark-capability", fixtureBroker, capabilities) as
     { state: string; answer: string | null; citations: ReturnType<typeof citationOf>[] };
   times.push(performance.now() - start);
   const local = assess && gold.state !== "verified" ? assess(gold.question, candidates.map(excerpt)) : undefined;
@@ -96,7 +126,8 @@ for (const [i, gold] of cases.entries()) {
     const firstRanked = ranked.findIndex((key) => key && gold.sources.includes(key));
     if (firstRanked >= 0) sum.rerankedReciprocal += 1 / (firstRanked + 1);
   }
-  const answer = result.answer ?? "";
+  const answer = [result.answer ?? "", ...(details?.calculations ?? []).map(({ result, unit }) => `${result} ${unit}`)]
+    .filter(Boolean).join("\n");
   const cited = result.citations.map((cite) => byPassage.get(cite.passageId));
   const citedKeys = cited.flatMap((doc) => doc ? [doc.key] : []);
   const forbidden = gold.forbidden.some((claim) => includesClaim(answer, claim));
@@ -105,6 +136,7 @@ for (const [i, gold] of cases.entries()) {
   sum.covered += Number(Boolean(answer));
   sum.fact += Number(fact);
   sum.answerable += Number(gold.state !== "unable_to_verify");
+  sum.answerableCovered += Number(gold.state !== "unable_to_verify" && Boolean(answer));
   sum.answerableFacts += Number(fact && gold.state !== "unable_to_verify");
   sum.criticalCases += Number(Boolean(gold.critical));
   const expectedEvidenceAbsent = !citedKeys.some((key) => gold.sources.includes(key));
@@ -121,8 +153,11 @@ for (const [i, gold] of cases.entries()) {
   sum.coveredCites += gold.sources.filter((key) => citedKeys.includes(key)).length;
   if (gold.products.length && gold.sources.length) {
     sum.exactCases++;
-    const owningProduct = new Set(citedKeys.map((key) => key.split("/")[0]));
-    sum.exact += Number(gold.products.every((product) => owningProduct.has(product)) && [...owningProduct].every((product) => gold.products.includes(product)));
+    const owningProduct = new Set(citedKeys.map((key) => key.slice(0, key.lastIndexOf("/"))));
+    const exact = gold.products.every((product) => owningProduct.has(product)) && [...owningProduct].every((product) => gold.products.includes(product));
+    sum.exact += Number(exact);
+    sum.exactAccepted += Number(Boolean(answer));
+    sum.correctIdentityAccepted += Number(Boolean(answer) && exact);
   }
   const abstained = result.state === "unable_to_verify";
   const shouldAbstain = gold.state === "unable_to_verify";
@@ -139,12 +174,15 @@ function citationOf({ passageId, documentId, versionId, pageNumber }: Source) {
   return { passageId, documentId, versionId, pageNumber };
 }
 const ratio = (n: number, d: number) => d ? { percent: Number((n * 100 / d).toFixed(2)), denominator: d } : null;
-console.log(JSON.stringify({ type: "scoped mock broker / persisted v1 answers", split: only ?? "all", questions: cases.length,
+console.log(JSON.stringify({ type: replay ? "D7.1 SQL shortlist replay / mocked persistence and provider" : "scoped mock broker / mocked persistence and provider",
+  corpus: isGeneralisation ? "Norwick" : "frozen K2", replayLimit: replay ? replayLimit : null, split: only ?? "all", questions: cases.length,
   retrievalRecallAt10: ratio(sum.recall, sum.retrievalQueries), mrr: ratio(sum.reciprocal, sum.retrievalQueries), rerankedMrr: ratio(sum.rerankedReciprocal, sum.retrievalQueries),
   exactProductCoverage: ratio(sum.exact, sum.exactCases), factualAndStateAccuracy: ratio(sum.fact, cases.length),
   answerableFactualAccuracy: ratio(sum.answerableFacts, sum.answerable),
   calculationAccuracyScoped: assess ? ratio(sum.scopedCalcs, sum.calculationCases) : null,
   calculationAccuracyWithLabelledInputs: assess ? ratio(sum.oracleCalcs, sum.calculationCases) : null,
+  answerableCoverage: ratio(sum.answerableCovered, sum.answerable),
+  correctProductIdentityAmongAccepted: ratio(sum.correctIdentityAccepted, sum.exactAccepted),
   answerCoverage: ratio(sum.covered, cases.length), criticalErrorRate: ratio(sum.critical, sum.criticalCases),
   invalidCitations: sum.invalid, citationsReturned: sum.cited, citationCoverage: ratio(sum.coveredCites, sum.requiredCites),
   abstentionPrecision: ratio(sum.correctAbstain, sum.abstained), abstentionRecall: ratio(sum.correctAbstain, sum.shouldAbstain),

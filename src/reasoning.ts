@@ -89,13 +89,14 @@ function rank(query: Query, candidates: Excerpt[], facts: Fact[]) {
     const words = usefulTerms(passage.excerpt);
     return [Number(supported.has(passage.passageId)),
       attributesIn(passage.excerpt).filter((name) => query.wanted.includes(name)).length,
-      [...terms].filter((term) => words.has(term)).length];
+      [...terms].filter((term) => words.has(term)).length,
+      Number(passage.metadata?.authority === "approved")];
   };
   const keys = new Map(candidates.map((candidate) => [candidate.passageId, rankKeys(candidate)]));
   return candidates.toSorted((a, b) => {
-    const [aFact, aAttribute, aWords] = keys.get(a.passageId)!;
-    const [bFact, bAttribute, bWords] = keys.get(b.passageId)!;
-    return bFact - aFact || bAttribute - aAttribute || bWords - aWords;
+    const [aFact, aAttribute, aWords, aAuthority] = keys.get(a.passageId)!;
+    const [bFact, bAttribute, bWords, bAuthority] = keys.get(b.passageId)!;
+    return bFact - aFact || bAttribute - aAttribute || bWords - aWords || bAuthority - aAuthority;
   });
 }
 

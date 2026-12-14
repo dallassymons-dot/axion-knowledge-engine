@@ -3,16 +3,18 @@ import { createHash } from "node:crypto";
 import { citation } from "./contract.ts";
 import { collectBytes, Fault, type KnowledgeRequest } from "./security.ts";
 
+import { brokerV2Operations, type BrokerV2Operation, type RetrievedEvidence } from "./broker-v2.ts";
+
 export const documentLimit = 20 * 1024 * 1024;
 export const excerpt = citation.extend({ excerpt: z.string().trim().min(1).max(16000) });
-export type Excerpt = z.infer<typeof excerpt>;
+export type Excerpt = z.infer<typeof excerpt> & { metadata?: RetrievedEvidence["metadata"] };
 export const processingError = z.enum(["invalid_document", "unsupported_format", "provider_unavailable", "processing_failed"]);
 export const status = z.enum(["queued", "processing", "succeeded", "failed"]);
 export const vector = z.array(z.number().finite()).length(1536).refine((v) => v.some((n) => n !== 0));
 
 const scopedToken = z.string().min(16).max(4096).regex(/^[A-Za-z0-9._~+/=-]+$/);
 export const admissionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("accepted"), capability: scopedToken }),
+  z.strictObject({ kind: z.literal("accepted"), capability: scopedToken, capabilities: z.array(z.enum(brokerV2Operations)).max(3).optional() }),
   z.strictObject({ kind: z.literal("replayed"), response: z.unknown(), httpStatus: z.int().min(200).max(599) }),
 ]);
 
@@ -24,7 +26,7 @@ export const leaseSchema = z.strictObject({
 export type Admission = z.infer<typeof admissionSchema>;
 export type Lease = z.infer<typeof leaseSchema>;
 export type Broker = {
-  admit(assertion: string, raw: Buffer): Promise<Admission>;
+  admit(assertion: string, raw: Buffer, operation?: KnowledgeRequest["operation"]): Promise<Admission>;
   call<T>(capability: string, route: BrokerRoute, input: unknown, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T>;
   document(capability: string, lease: Lease, signal: AbortSignal): Promise<{ mime: string; bytes: Buffer }>;
 };
@@ -37,7 +39,7 @@ const transferDescriptor = z.strictObject({
   sha256: z.string().regex(/^[a-f0-9]{64}$/), mime: z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/).max(120),
 });
 
-type BrokerRoute = "claim" | "heartbeat" | "complete" | "fail" | "status" | "retrieve" | "trusted-match" |
+type BrokerRoute = BrokerV2Operation | "claim" | "heartbeat" | "complete" | "fail" | "status" | "retrieve" | "trusted-match" |
   "select-evidence" | "embed" | "save-answer" | "escalate" | "submit-trusted-answer" | "correct" | "settle";
 
 const failures: Record<number, Fault> = {
@@ -46,7 +48,7 @@ const failures: Record<number, Fault> = {
   429: new Fault("RATE_LIMITED", 429, true), 503: new Fault("PROVIDER_UNAVAILABLE", 503, true),
 };
 
-export function httpBroker(origin: string, credential: string, fetcher: typeof fetch = fetch, allowLocal = false, transferOrigin?: string): Broker {
+export function httpBroker(origin: string, credential: string, fetcher: typeof fetch = fetch, allowLocal = false, transferOrigin?: string, enableD71 = false): Broker {
   const url = new URL(origin);
   const local = allowLocal && url.protocol === "http:" && url.hostname === "127.0.0.1";
   if ((!local && url.protocol !== "https:") || url.pathname !== "/" || url.username || url.password || url.search || url.hash)
@@ -132,8 +134,16 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
   }
 
   return {
-    async admit(assertion, raw) {
-      return json(await post("admit", credential, { assertion, requestBase64: raw.toString("base64") }), admissionSchema);
+    async admit(assertion, raw, operation) {
+      const requested = !enableD71 ? [] : operation === "answer" ? brokerV2Operations :
+        operation === "retrieve" ? (["retrieve-v2"] as const) : [];
+      const admission = await json(await post("admit", credential, {
+        assertion, requestBase64: raw.toString("base64"),
+        ...(requested.length ? { capabilities: requested } : {}),
+      }), admissionSchema);
+      if (admission.kind === "accepted" && admission.capabilities?.some((capability) => !requested.some((item) => item === capability)))
+        throw new Fault("PROCESSING_FAILED", 502);
+      return admission;
     },
     async call(capability, route, input, schema, signal) {
       return json(await post(route, capability, input, signal), schema);

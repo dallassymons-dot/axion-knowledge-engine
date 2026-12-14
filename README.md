@@ -46,3 +46,7 @@ Live evaluation stays disabled by default. `npm run eval:live -- --enable-live /
 Use an HTTPS host that supports the 180-second ingest deadline, worker threads and packaged PDF fonts. The existing broker's response and publication limits require deployment work to cover the full input range. When a compatible private transfer gateway is available, set `HUB_DOCUMENT_TRANSFER_ORIGIN` to its distinct fixed HTTPS origin. The default document path works with the existing broker. The descriptor flow is covered by engine transport tests and requires a Hub and gateway pilot before rollout.
 
 See [Dashboard handover — Knowledge Engine K2](docs/dashboard-handover-k2.md) for the exact changes needed to ship larger documents, full-corpus hybrid retrieval, authorised follow-ups and richer persisted answers.
+
+## K2.1
+
+The engine negotiates D7.1 hybrid retrieval, labelled claim persistence and authorised conversation context while keeping the public `knowledge.v1` envelope. Set both service flags only on a compatible Hub. The default candidate limit is 16. See the [integration and rollout notes](docs/k21-integration.md) and [K2.1 benchmark results](eval/results/k21/README.md).

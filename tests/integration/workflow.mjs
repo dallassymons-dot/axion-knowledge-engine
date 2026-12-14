@@ -4,6 +4,7 @@ import { createHash,createPrivateKey,randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { decodeJwt, SignJWT } from "jose";
 const keys=JSON.parse(readFileSync(process.env.AXION_FIXTURE_CONFIG,"utf8"));
+const d71=process.env.AXION_D71==="true";
 const base="http://127.0.0.1:49914";
 const sql=(source)=>{
  const result=spawnSync("docker",["exec","-i",process.env.AXION_FIXTURE_DB,"psql","-XqAt","-v","ON_ERROR_STOP=1","-U","postgres","-d","axion_http_test"],{input:source,encoding:"utf8"});
@@ -59,13 +60,13 @@ sql(`insert into storage.objects(bucket_id,name) values ('tech-desk-documents','
 const job=uuid(await rpc("queue_tech_desk_ingestion",{target_workspace:tenant,target_version:uuid(upload.versionId)},actor.token));
 const document=uuid(upload.path.split("/")[1]);
 const conv=uuid(sql(`insert into public.tech_desk_conversations(workspace_id,domain,user_id,title) values ('${tenant}','general','${actor.sub}','Product lookup') returning id`));
-async function engine(person,operation,payload,{workspace=tenant,expected=200}={}){
- const request={version:"knowledge.v1",requestId:randomUUID(),workspaceId:workspace,operation,payload};
+async function engine(person,operation,payload,{workspace=tenant,expected=200,requestId=randomUUID()}={}){
+ const request={version:"knowledge.v1",requestId,workspaceId:workspace,operation,payload};
  const raw=JSON.stringify(request);
  const token=await new SignJWT({sid:person.sid,workspaceId:workspace,operation,requestId:request.requestId,bodySha256:createHash("sha256").update(raw).digest("hex")})
  .setProtectedHeader({alg:"EdDSA",kid:"local"}).setIssuer("axion-local-hub").setAudience("axion-knowledge-engine")
  .setSubject(person.sub).setIssuedAt().setExpirationTime("2m").setJti(randomUUID()).sign(createPrivateKey(keys.priv));
- const response=await fetch("http://127.0.0.1:3201/v1/knowledge",{method:"POST",
+ const response=await fetch(`http://127.0.0.1:${process.env.AXION_FIXTURE_ENGINE_PORT??3201}/v1/knowledge`,{method:"POST",
   headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},body:raw});
  const result=await response.json();
  assert.equal(response.status,expected,JSON.stringify({operation,result}));
@@ -76,8 +77,29 @@ assert.equal(ingest.status,"succeeded",JSON.stringify(ingest));
 assert.equal((await engine(actor,"processing_status",{jobId:job})).status,"succeeded");
 const lookup=await engine(actor,"answer",{domain:"general",question:"How much is AX-0042?",conversationId:conv});
 assert.equal(lookup.state,"source_backed");
-assert.match(lookup.answer,/Product Code: AX-0042 \| Price: 87.50$/);
+assert.match(lookup.answer,/Product Code: AX-0042 \| Price: 87.50 \| Currency: CHF \| Tax: excluded$/);
 assert.equal(lookup.citations[0].documentId,document);
+async function visibleDetails(messageId){
+ const response=await http(`/rest/v1/tech_desk_answer_details?workspace_id=eq.${tenant}&message_id=eq.${messageId}&select=details`,"GET",undefined,actor.token);
+ assert.equal(response.status,200);
+ assert.equal(response.body.length,1);
+ return response.body[0].details;
+}
+if(d71){
+ const details=await visibleDetails(lookup.messageId);
+ assert.equal(details.claims[0].value,"87.50");
+ assert.equal(details.claims[0].evidence[0].versionId,upload.versionId);
+ const followed=await engine(actor,"answer",{domain:"general",question:"How much would five cost?",conversationId:conv});
+ const calculated=await visibleDetails(followed.messageId);
+ assert.equal(followed.state,"source_backed");
+ assert.deepEqual(calculated.calculations.map(({result,unit,quantity})=>[result,unit,quantity]),[["437.50","CHF",5]]);
+ const partial=await engine(actor,"answer",{domain:"general",question:"What is the price and inlet diameter for AX-0042?",conversationId:conv});
+ assert.equal(partial.state,"partially_answered");
+ assert.deepEqual((await visibleDetails(partial.messageId)).missing,[
+  {product:"AX-0042",attribute:"inlet",reason:"missing_evidence"},
+ ]);
+}
+
 await engine(foreign,"retrieve",{domain:"general",query:"AX-0042",limit:2},{expected:403});
 await engine(expert,"answer",{domain:"general",question:"AX-0042 inlet?",conversationId:conv},{expected:403});
 const review=await engine(actor,"escalate",{messageId:lookup.messageId,categoryId:category,reason:"Verify catalogue price"});
@@ -85,7 +107,17 @@ assert.equal(review.status,"open");
 await engine(actor,"submit_trusted_answer",{categoryId:category,question:"How much is AX-0042?",answer:"Unapproved price."},{expected:403});
 const accepted=await engine(expert,"submit_trusted_answer",{categoryId:category,question:"How much is AX-0042?",answer:"Verified price is 87.50."});
 assert.equal(accepted.state,"verified");
-assert.equal((await engine(actor,"answer",{domain:"general",question:"How much is AX-0042?",conversationId:conv})).answer,"Verified price is 87.50.");
+const trustedQuestion={domain:"general",question:"How much is AX-0042?",conversationId:conv};
+const trustedRequest=randomUUID();
+assert.equal((await engine(actor,"answer",trustedQuestion,{requestId:trustedRequest})).answer,"Verified price is 87.50.");
+if(d71){
+ const withdrawn=await rpc("invalidate_trusted_answer",{tenant,answerId:accepted.answerId,reason:"Superseded tariff approval"},expert.token);
+ assert.equal(withdrawn.answerId,accepted.answerId);
+ await engine(actor,"answer",trustedQuestion,{requestId:trustedRequest,expected:403});
+ const currentAnswer=await engine(actor,"answer",trustedQuestion);
+ assert.equal(currentAnswer.state,"source_backed");
+ assert.notEqual(currentAnswer.answer,"Verified price is 87.50.");
+}
 await engine(actor,"correct",{messageId:lookup.messageId,correction:"Check next quarter pricing."});
 const replacement = await rpc("prepare_tech_desk_upload", {
   tenant, scope:"general", file_name:"prices.csv", document_title:"Revised fixture prices", existing_document:document,
@@ -94,10 +126,14 @@ await fetch(base+"/fixture/replacement", {method:"POST",body:replacement.version
 sql(`insert into storage.objects(bucket_id,name) values ('tech-desk-documents','${replacement.path}')`);
 const nextJob = await rpc("queue_tech_desk_ingestion", {target_workspace:tenant,target_version:replacement.versionId}, actor.token);
 assert.equal((await engine(actor,"ingest",{documentId:document,versionId:replacement.versionId,jobId:nextJob,attempt:1})).status,"succeeded");
-const current = await engine(actor,"retrieve",{domain:"general",query:"AX-0042",limit:8});
+const currentRequest=randomUUID();
+const currentQuery={domain:"general",query:"AX-0042",limit:8};
+const current = await engine(actor,"retrieve",currentQuery,{requestId:currentRequest});
 assert.ok(current.passages.length>0);
 assert.ok(current.passages.every((passage)=>passage.versionId===replacement.versionId && !passage.excerpt.includes("87.50")));
 assert.equal(await rpc("archive_tech_desk_document",{tenant,document},actor.token),true);
+if(d71) await engine(actor,"retrieve",currentQuery,{requestId:currentRequest,expected:403});
 const after=await engine(actor,"retrieve",{domain:"general",query:"AX-0042",limit:2});
 assert.deepEqual(after.passages,[]);
+if(d71) console.log("PASS: D7.1 negotiated hybrid retrieval, persisted claims and partial answers, authorised follow-up calculation, invalidation and cached reply denial.");
 console.log("PASS: actual GoTrue registration and login, local Hub and engine over HTTP, PostgreSQL claims/publication, exact code and price, citations, isolation, expert approval, trusted reuse, replacement and archive. Storage body and AI provider are mocked.");

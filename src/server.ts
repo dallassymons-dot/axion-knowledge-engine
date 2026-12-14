@@ -3,7 +3,7 @@ import { z } from "zod";
 import { knowledgeVersion, parseKnowledgeRequest, parseKnowledgeResponse } from "./contract.ts";
 import { collectBytes, Fault, type KnowledgeRequest, type VerifyAssertion } from "./security.ts";
 import type { Broker } from "./broker.ts";
-import { runKnowledge } from "./knowledge.ts";
+import { hybridAnswerLimit, runKnowledge } from "./knowledge.ts";
 
 const envelope = z.object({
   version: z.string(), workspaceId: z.uuid(), requestId: z.uuid(),
@@ -11,8 +11,10 @@ const envelope = z.object({
 });
 const brokerAck = z.strictObject({ ok: z.literal(true) });
 
-export function knowledgeServer(verify: VerifyAssertion, broker: Broker, maxActive = 8) {
+export function knowledgeServer(verify: VerifyAssertion, broker: Broker,
+  { maxActive = 8, answerLimit = hybridAnswerLimit }: { maxActive?: number; answerLimit?: number } = {}) {
   if (!Number.isInteger(maxActive) || maxActive < 1) throw new Error("Invalid concurrency limit");
+  if (!Number.isInteger(answerLimit) || answerLimit < 1 || answerLimit > 20) throw new Error("Invalid hybrid answer candidate limit");
   let active = 0;
   return createServer({ requestTimeout: 15000, headersTimeout: 10000, maxHeaderSize: 16384 }, async (req, res) => {
     if (req.method === "GET" && req.url === "/healthz") { send(res, 200, { service: "axion-knowledge-engine", contract: knowledgeVersion }); return; }
@@ -25,14 +27,14 @@ export function knowledgeServer(verify: VerifyAssertion, broker: Broker, maxActi
     if (active >= maxActive) { send(res, 429, { code: "RATE_LIMITED", retryable: true }); return; }
     active++;
     try {
-      await respond(req, res, verify, broker);
+      await respond(req, res, verify, broker, answerLimit);
     } finally {
       active--;
     }
   });
 }
 
-async function respond(req: IncomingMessage, res: ServerResponse, verify: VerifyAssertion, broker: Broker) {
+async function respond(req: IncomingMessage, res: ServerResponse, verify: VerifyAssertion, broker: Broker, answerLimit: number) {
   let routing: z.infer<typeof envelope> | undefined;
   let request: KnowledgeRequest | undefined;
   let capability: string | undefined;
@@ -54,14 +56,14 @@ async function respond(req: IncomingMessage, res: ServerResponse, verify: Verify
     request = parseKnowledgeRequest(parsed);
 
     // Admission validates the actor against the Hub and atomically consumes jti across engine replicas.
-    const admission = await broker.admit(token, raw);
+    const admission = await broker.admit(token, raw, request.operation);
     if (admission.kind === "replayed") {
       validateResponse(admission.response, request, admission.httpStatus);
       send(res, admission.httpStatus, admission.response);
       return;
     }
     capability = admission.capability;
-    const payload = await runKnowledge(request, capability, broker);
+    const payload = await runKnowledge(request, capability, broker, admission.capabilities, answerLimit);
     const response = { ...routing, outcome: "ok", payload };
     validateResponse(response, request, 200);
     await broker.call(capability, "settle", { httpStatus: 200, response }, brokerAck);

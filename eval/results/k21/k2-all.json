@@ -1,0 +1,124 @@
+{
+  "type": "scoped mock broker / mocked persistence and provider",
+  "corpus": "frozen K2",
+  "replayLimit": null,
+  "split": "all",
+  "questions": 163,
+  "retrievalRecallAt10": {
+    "percent": 82.24,
+    "denominator": 152
+  },
+  "mrr": {
+    "percent": 65.78,
+    "denominator": 152
+  },
+  "rerankedMrr": {
+    "percent": 81.91,
+    "denominator": 152
+  },
+  "exactProductCoverage": {
+    "percent": 83.01,
+    "denominator": 153
+  },
+  "factualAndStateAccuracy": {
+    "percent": 79.14,
+    "denominator": 163
+  },
+  "answerableFactualAccuracy": {
+    "percent": 77.78,
+    "denominator": 153
+  },
+  "calculationAccuracyScoped": {
+    "percent": 100,
+    "denominator": 3
+  },
+  "calculationAccuracyWithLabelledInputs": {
+    "percent": 100,
+    "denominator": 3
+  },
+  "answerableCoverage": {
+    "percent": 83.66,
+    "denominator": 153
+  },
+  "correctProductIdentityAmongAccepted": {
+    "percent": 99.22,
+    "denominator": 128
+  },
+  "answerCoverage": {
+    "percent": 78.53,
+    "denominator": 163
+  },
+  "criticalErrorRate": {
+    "percent": 0.68,
+    "denominator": 147
+  },
+  "invalidCitations": 0,
+  "citationsReturned": 133,
+  "citationCoverage": {
+    "percent": 79.87,
+    "denominator": 159
+  },
+  "abstentionPrecision": {
+    "percent": 28.57,
+    "denominator": 35
+  },
+  "abstentionRecall": {
+    "percent": 100,
+    "denominator": 10
+  },
+  "contradictionPrecision": {
+    "percent": 100,
+    "denominator": 1
+  },
+  "contradictionRecall": {
+    "percent": 50,
+    "denominator": 2
+  },
+  "leakage": 0,
+  "simulatedProviderCalls": 167,
+  "estimatedInputTokens": 2808,
+  "latencyP95ms": 8.17,
+  "criticalFailures": [
+    {
+      "case": "AX421/Inlet/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    }
+  ],
+  "failures": [
+    "AX420/Weight/de",
+    "AX420/Voltage/de",
+    "AX420/Power/de",
+    "AX420/Pressure/de",
+    "AX420/Temperature/de",
+    "AX420/Price/de",
+    "AX420/Warranty/de",
+    "AX420/Maintenance/de",
+    "AX420S/Weight/en",
+    "AX420S/Voltage/en",
+    "AX420S/Temperature/en",
+    "AX420-S/Weight/de",
+    "AX420-S/Voltage/de",
+    "AX420-S/Temperature/de",
+    "AX420-S/Price/de",
+    "AX420-S/Warranty/de",
+    "AX0420/Weight/en",
+    "AX0420/Voltage/en",
+    "AX0420/Temperature/en",
+    "AX420-Pro/Weight/de",
+    "AX420-Pro/Voltage/de",
+    "AX420-Pro/Temperature/de",
+    "AX420-Pro/Price/de",
+    "AX420-Pro/Warranty/de",
+    "AX421/Inlet/en",
+    "AX421/Weight/en",
+    "AX421/Voltage/en",
+    "AX421/Temperature/en",
+    "quantity",
+    "conversion",
+    "difference",
+    "comparison",
+    "partial",
+    "install"
+  ]
+}
