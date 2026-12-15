@@ -1,0 +1,43 @@
+{
+  "version": "multimodal-preview.v1",
+  "mode": "constraints",
+  "scope": {
+    "workspaceId": "4bb986de-3193-4710-9724-000000000001",
+    "actorId": "4bb986de-3193-4710-9724-000000000002",
+    "requestId": "4bb986de-3193-4710-9724-000000000003"
+  },
+  "asOf": "2026-12-15T08:01:00Z",
+  "question": "Which product meets a minimum airflow requirement of 400 m³/h, operates on 230 V, and is compatible with LF-704?",
+  "catalogue": [
+    {
+      "workspaceId": "4bb986de-3193-4710-9724-000000000001",
+      "actorId": "4bb986de-3193-4710-9724-000000000002",
+      "requestId": "4bb986de-3193-4710-9724-000000000003",
+      "allowed": true,
+      "current": true,
+      "features": [],
+      "source": {
+        "passageId": "4bb986de-3193-4710-9724-000000000400",
+        "documentId": "4bb986de-3193-4710-9724-000000000300",
+        "versionId": "4bb986de-3193-4710-9724-000000000200",
+        "pageNumber": 1,
+        "excerpt": "Model: LR-704S | Airflow: 410 m³/h | Voltage: 230 V | Accessory: LF-704"
+      }
+    },
+    {
+      "workspaceId": "4bb986de-3193-4710-9724-000000000001",
+      "actorId": "4bb986de-3193-4710-9724-000000000002",
+      "requestId": "4bb986de-3193-4710-9724-000000000003",
+      "allowed": true,
+      "current": true,
+      "features": [],
+      "source": {
+        "passageId": "4bb986de-3193-4710-9724-000000000401",
+        "documentId": "4bb986de-3193-4710-9724-000000000301",
+        "versionId": "4bb986de-3193-4710-9724-000000000201",
+        "pageNumber": 1,
+        "excerpt": "Model: LR-706T | Airflow: 405 m³/h | Voltage: 400 V"
+      }
+    }
+  ]
+}

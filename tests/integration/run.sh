@@ -31,7 +31,7 @@ git -C "$dashboard" archive "$revision" | tar -x -C "$AXION_FIXTURE_DASHBOARD"
 if [[ "${AXION_REPLAY_ONLY:-false}" != true ]]; then
   (cd "$AXION_FIXTURE_DASHBOARD" &&
     npm ci --no-fund --no-audit --cache "${AXION_NPM_CACHE:-$temporary/npm-cache}" &&
-    node --test tests/knowledge-contract.test.mjs $(for file in tests/{knowledge-broker-d71,business-integrations,document-transport-d72}.test.mjs; do [[ ! -f "$file" ]] || printf '%s\n' "$file"; done)
+    node --test tests/knowledge-contract.test.mjs $(for file in tests/{knowledge-broker-d71,business-integrations,document-transport-d72,ai-assistants}.test.mjs; do [[ ! -f "$file" ]] || printf '%s\n' "$file"; done)
   ) >"$temporary/npm.log" 2>&1
   printf 'PASS Dashboard contract tests\n'
 fi
@@ -75,7 +75,7 @@ ready() {
 }
 ready http://127.0.0.1:49912/health
 for migration in "$AXION_FIXTURE_DASHBOARD"/supabase/migrations/*.sql; do sql < "$migration"; done
-for filename in platform_security.sql tech_desk_broker.sql self_service.sql business_integrations.sql tech_desk_reliability.sql knowledge_broker_d71.sql document_transport_d72.sql; do
+for filename in platform_security.sql tech_desk_broker.sql self_service.sql business_integrations.sql tech_desk_reliability.sql knowledge_broker_d71.sql document_transport_d72.sql ai_assistants_d8.sql; do
   check="$AXION_FIXTURE_DASHBOARD/supabase/tests/$filename"
   if [[ -f "$check" ]]; then sql < "$check" >/dev/null; printf 'PASS %s\n' "$filename"; fi
 done

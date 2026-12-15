@@ -107,6 +107,10 @@ if(d71){
  assert.deepEqual(partialDetails.missing,[
   {product:"AX-0042",attribute:"inlet",reason:"missing_evidence"},
  ]);
+ const german=await engine(actor,"answer",{domain:"general",question:"Was kostet AX-0042 in CHF?",conversationId:conv});
+ assert.equal(german.state,"source_backed");
+ assert.match(german.answer,/Price: 87.50 \| Currency: CHF/u);
+ assert.equal(german.citations[0].documentId,document);
  const reviewCount=sql(`select count(*) from tech_desk_review_issues where workspace_id='${tenant}'`);
  const scope={workspaceId:tenant,domain:"general",categoryId:category};
  const now=new Date().toISOString();

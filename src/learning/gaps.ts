@@ -7,7 +7,7 @@ import { routeExpert, type RouteSuggestion } from "./routing.ts";
 
 type Diagnostic = "provider_failure" | "infrastructure_failure" | "access_restricted" | "resolved" |
   "ambiguous_question" | "insufficient_context" | "live_integration_unavailable" | "insufficient_retrieval" |
-  "disconnected" | "expired_authorisation" | "rate_limited" | "not_found" | "ambiguous" | "stale" | "unavailable";
+  NonNullable<Observation["inputProcessingFailure"]> | "disconnected" | "expired_authorisation" | "rate_limited" | "not_found" | "ambiguous" | "stale" | "unavailable";
 type GapKind = "missing_product_information" | "missing_specification" | "missing_compatibility" |
   "missing_commercial" | "missing_procedure" | "missing_warranty" | "contradictory_information" |
   "outdated_information" | "disputed_claim";
@@ -20,6 +20,7 @@ const attributeKinds: Record<string, GapKind> = {
 
 export function classify(observation: Observation, approvalState: "candidate" | "conflict" | "none" = "none",
   corroborated = false): Classification {
+  if (observation.inputProcessingFailure) return diagnostic(observation.inputProcessingFailure);
   if (observation.integrationFailure) return diagnostic(observation.integrationFailure === "denied" ? "access_restricted" : observation.integrationFailure);
   switch (observation.outcome) {
     case "provider_failure": return diagnostic("provider_failure");
@@ -81,7 +82,7 @@ export function previewGaps(snapshot: Snapshot) {
     seen.add(identity);
     const scope: Scope = { workspaceId: observation.workspaceId, domain: observation.domain, categoryId: observation.categoryId };
     const proposedIntent = normaliseIntent(observation.question, observation.missingAttribute);
-    const mayRead = !observation.integrationFailure && observation.outcome !== "access_denied" && observation.outcome !== "provider_failure" &&
+    const mayRead = !observation.inputProcessingFailure && !observation.integrationFailure && observation.outcome !== "access_denied" && observation.outcome !== "provider_failure" &&
       observation.outcome !== "infrastructure_failure";
     const approved = mayRead && proposedIntent ? assessApprovals(scope, proposedIntent, snapshot.approvals, snapshot.sources, now).state : "none";
     const evidence = mayRead ? observation.evidence.filter((ref) => usableSource(scope, ref, snapshot.sources, now)) : [];

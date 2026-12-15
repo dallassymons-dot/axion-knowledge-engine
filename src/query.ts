@@ -82,8 +82,8 @@ export function understand(question: string) {
   const comparator = /\b(?:compare|comparison|versus|vs|vergleich\w*|gegenüber)\b/iu.test(text);
   const bound = /\b(?:minimum|minimal\w*|min\.)\s/iu.test(text) ? "minimum" as const :
     /\b(?:maximum|maximal\w*|max\.)\s/iu.test(text) ? "maximum" as const : undefined;
-  const followUp = /\b(?:those two|that model|the larger|the smaller|the german version|that in|die deutsche version|(?:is|does|will|can) (?:that|it|this)|(?:ist|passt) das|das auf deutsch|größere[ns]?)\b/iu.test(text)
-    || (!products.length && (calculation === "total" || /\b(?:what about|would .* cost|ist das kompatibel)\b/iu.test(text)));
+  const followUp = /\b(?:those two|that model|the larger|the smaller|the german version|that in|die deutsche version|(?:is|does|will|can) (?:that|it|this)|passt das|das auf deutsch|größere[ns]?)\b/iu.test(text)
+    || (!products.length && (/\bist das\b/iu.test(text) || calculation === "total" || /\b(?:what about|would .* cost|ist das kompatibel)\b/iu.test(text)));
   const language = /\b(?:auf deutsch|in german|welch\w*|wie viel|kannst|ist das|bei|von|beträgt|passen)\b/iu.test(text) ? "de" : "en";
   const family = /\b(?:family|familie|series|baureihe|serie)\b/iu.test(text);
   const scope = /\b(?:wholesale|gross profit|margin|overnight|bulk discount|burst strength|großhandel|marge)\b/iu.exec(text)?.[0];

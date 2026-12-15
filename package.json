@@ -15,7 +15,9 @@
     "learning:preview": "node src/learning/preview.ts",
     "eval:k3": "node eval/k3.ts",
     "eval:k4": "node eval/k4.ts",
-    "business:preview": "node src/business/preview.ts"
+    "business:preview": "node src/business/preview.ts",
+    "eval:k5": "node eval/k5.ts",
+    "multimodal:preview": "node src/multimodal/preview.ts"
   },
   "dependencies": {
     "jose": "^6",

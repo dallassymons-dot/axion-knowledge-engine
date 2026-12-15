@@ -24,6 +24,7 @@ export const observationSchema = z.strictObject({
   // A successful bounded vector search cannot supply this attestation.
   knownOutdated: z.boolean().optional(),
   integrationFailure: z.enum(["disconnected", "expired_authorisation", "denied", "provider_failure", "rate_limited", "not_found", "ambiguous", "stale", "unavailable"]).optional(),
+  inputProcessingFailure: z.enum(["ocr_failure", "vision_failure", "unidentified_image", "voice_failure", "research_failure"]).optional(),
   liveIntegrationUnavailable: z.boolean().optional(),
   evidence: z.array(sourceTuple).max(20).default([]),
   kind: z.enum(["question", "correction"]).default("question"),

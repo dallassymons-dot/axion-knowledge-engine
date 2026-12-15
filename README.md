@@ -81,3 +81,18 @@ AXION_D71=true AXION_D72=true bash tests/integration/run.sh /path/to/dashboard 7
 ```
 
 This local workflow needs Docker, Node 24, Python 3 and OpenSSL. It uses the actual Dashboard HTTP routes and transfer handler, disposable local database/auth, a temporary trusted TLS certificate and mocked AI/Storage bytes. [K4 results and integration limits](eval/results/k4/README.md)
+
+## K5 multimodal processing
+
+Searchable PDFs use embedded text. When a native table has unique, aligned product rows and explicit headers, ingestion preserves model-to-cell relationships and recognised conditions. Unclear layouts retain extracted text. The offline preview handles local scanned PDF pages, PNG/JPEG labels and diagram text, supplied transcripts, scoped catalogue comparisons and fictional research records. OCR and visual output remain observations. Preview assets stay outside document publications. The signed `knowledge.v1` answer contract is unchanged.
+
+```sh
+# Install Tesseract 5 and the English and German language data on the processing host.
+# Debian packages: tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu.
+npm ci
+AXION_TEST_OCR=true npm test
+npm run eval:k5
+npm run multimodal:preview -- --dry-run eval/fixtures/k5/preview.json
+```
+
+Use `AXION_OCR_TESSDATA` if the language data is outside Tesseract's default directory. Set `AXION_OCR_LANGUAGE` to `eng`, `deu` or `eng+deu` for the local preview. A photo, diagram or PDF preview takes an extra local asset path, with a SHA-256 and byte count matching its manifest. The Altrun fixture generator uses Python 3, Pillow, ReportLab and DejaVu Sans Mono. Model provider and browser flows require the [Dashboard handover](docs/dashboard-handover-k5.md). See [K5 results and runtime limits](eval/results/k5/README.md).

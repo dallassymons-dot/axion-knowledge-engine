@@ -8,6 +8,7 @@ import { attributesIn, understand, type Attribute } from "./query.ts";
 import { resolveFollowUp } from "./conversation.ts";
 import { brokerV2Responses, parseBrokerV2Request } from "./broker-v2.ts";
 import { structuredAnswer } from "./structured-answer.ts";
+import { needsRecommendationEvidence } from "./multimodal/constraints.ts";
 import { liveRequirements, planBusiness } from "./business/plan.ts";
 
 const jobStatus = z.discriminatedUnion("status", [
@@ -68,7 +69,8 @@ async function answer(input: { domain: string; question: string; conversationId:
   let query = understand(input.question);
   const initialPlan = planBusiness(input.question, query);
   const initialLive = liveRequirements(input.question, initialPlan);
-  const trusted = initialPlan.blocked || initialLive.length ? null : await broker.call(cap, "trusted-match", input, trustedMatch);
+  const recommendation = needsRecommendationEvidence(input.question);
+  const trusted = recommendation || initialPlan.blocked || initialLive.length ? null : await broker.call(cap, "trusted-match", input, trustedMatch);
   if (trusted) {
     const result = { state: "verified", answer: trusted.answer, citations: trusted.citations } as const;
     const { messageId } = await broker.call(cap, "save-answer", {
@@ -78,7 +80,7 @@ async function answer(input: { domain: string; question: string; conversationId:
   }
 
   const hybrid = capabilities.includes("retrieve-v2");
-  if (!initialPlan.blocked && query.followUp && hybrid && capabilities.includes("context")) {
+  if (!recommendation && !initialPlan.blocked && query.followUp && hybrid && capabilities.includes("context")) {
     const { turns } = await broker.call(cap, "context", { conversationId: input.conversationId, limit: 4 }, brokerV2Responses.context);
     query = resolveFollowUp(query, turns.map(({ userQuestion }) => userQuestion));
   }
@@ -89,7 +91,7 @@ async function answer(input: { domain: string; question: string; conversationId:
   if (live.some(({ source, field }) => source === "erp" && field !== "selling_price")) prohibited.add("availability");
   const offlineQuery = live.length ? { ...query, wanted: query.wanted.filter((field) => !prohibited.has(field)),
     calculation: prohibited.has("price") ? undefined : query.calculation } : query;
-  const { passages } = resolvedPlan.blocked || (live.length && !offlineQuery.wanted.length) ||
+  const { passages } = recommendation || resolvedPlan.blocked || (live.length && !offlineQuery.wanted.length) ||
     query.followUp || (query.family && !query.products.length) ? { passages: [] } :
     hybrid ? await retrieveHybrid(cap, broker, query.original, answerLimit) :
     await broker.call(cap, "retrieve", { domain: input.domain, query: input.question, limit: 8 },
@@ -103,6 +105,7 @@ async function answer(input: { domain: string; question: string; conversationId:
     assessment.missing.push(...live.map(({ source, field }) => `live ${source.toUpperCase()} ${field.replaceAll("_", " ")} (integration unavailable)`));
     if (assessment.facts.length) assessment.state = "partially_answered";
   }
+  if (recommendation) assessment.missing = ["complete constraint and authorised candidate evidence"];
   if (resolvedPlan.blocked) assessment.missing = ["authorised read-only evidence"];
   const byId = new Map(assessment.candidates.map((passage) => [passage.passageId, passage]));
   const mayUseProposals = !live.length && assessment.candidates.some(({ excerpt }) => !/^Sheet .+? · Row \d+ · /u.test(excerpt)) && !query.scope &&

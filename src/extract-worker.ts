@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { fromBuffer, type ZipFile } from "yauzl";
 import { SaxesParser } from "saxes";
@@ -6,6 +7,9 @@ import { collectBytes } from "./security.ts";
 import { documentLimit, InvalidDocument } from "./broker.ts";
 import { csvRows, describeRows, xlsxRows } from "./spreadsheets.ts";
 import type { Passage } from "./extraction.ts";
+import { imagePixelLimit } from "./multimodal/image.ts";
+import { reconstructPositionedTable, reconstructTable } from "./multimodal/layout.ts";
+import type { OcrPage } from "./multimodal/ocr.ts";
 
 const maxCharacters = 240000;
 const maxPages = 200;
@@ -91,13 +95,22 @@ function passagesFor(text: string, pageNumber: number | null): Passage[] {
   return output;
 }
 
-async function extract(bytes: Buffer, mime: string) {
+type PageCanvas = {
+  canvas: Parameters<import("pdfjs-dist").PDFPageProxy["render"]>[0]["canvas"] & { toBuffer(mime: "image/png"): Buffer };
+};
+type CanvasFactory = {
+  create(width: number, height: number): PageCanvas;
+  destroy(target: PageCanvas): void;
+};
+
+async function extract(bytes: Buffer, mime: string, inspect: boolean) {
   if (!bytes.length || bytes.length > documentLimit) throw new InvalidDocument("invalid_document");
   if (!["text/plain", "text/markdown", "application/pdf",
     "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(mime))
     throw new InvalidDocument("unsupported_format");
   const output: Passage[] = [];
+  const pages: Array<{ pageNumber: number; method: "embedded_text" | "empty" } | OcrPage> = [];
   let total = 0;
   const append = (text: string, page: number | null) => {
     total += text.length;
@@ -111,15 +124,48 @@ async function extract(bytes: Buffer, mime: string) {
     const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const standardFontDataUrl = fileURLToPath(new URL("../../standard_fonts/", import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs")));
     const task = getDocument({
-      data: Uint8Array.from(bytes), stopAtErrors: true, standardFontDataUrl, useSystemFonts: false, useWasm: false,
+      data: Uint8Array.from(bytes), verbosity: 0, stopAtErrors: true, standardFontDataUrl, useSystemFonts: false, useWasm: false,
+      ...(inspect ? { maxImageSize: imagePixelLimit, canvasMaxAreaInBytes: 16_000_000 } : {}),
     });
     try {
       const pdf = await task.promise;
       if (pdf.numPages > maxPages) throw new InvalidDocument("invalid_document");
+      let scans = 0;
       for (let index = 1; index <= pdf.numPages; index++) {
         const page = await pdf.getPage(index);
         const content = await page.getTextContent();
-        append(content.items.map((item) => "str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "").join(""), index);
+        const runs = content.items.filter((item) => "str" in item);
+        const text = runs.map((item) => item.str + (item.hasEOL ? "\n" : " ")).join("");
+        const explicitTable = reconstructTable(text);
+        const table = explicitTable.length ? explicitTable : reconstructPositionedTable(runs);
+        if (table.length) for (const row of table) append(row, index);
+        else append(text, index);
+        if (inspect) {
+          // Avoid reprocessing searchable pages. Short captions on scanned pages still get OCR.
+          if ((text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 30) pages.push({ pageNumber: index, method: "embedded_text" });
+          else if (++scans > 6) pages.push({ pageNumber: index, type: "scanned_page", method: "local_tesseract", status: "limit", lines: [] });
+          else {
+            try {
+              const original = page.getViewport({ scale: 1 });
+              const scale = Math.min(260 / 72, 2500 / Math.max(original.width, original.height),
+                Math.sqrt((imagePixelLimit - 5200) / (original.width * original.height)));
+              const viewport = page.getViewport({ scale });
+              const factory = pdf.canvasFactory as CanvasFactory;
+              const target = factory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+              let image: Buffer;
+              try {
+                await page.render({ canvas: target.canvas, viewport }).promise;
+                image = target.canvas.toBuffer("image/png");
+              } finally { factory.destroy(target); }
+              const reply = once(parentPort!, "message");
+              parentPort!.postMessage({ image, pageNumber: index, dpi: Math.round(scale * 72) });
+              const [observation] = await reply as [OcrPage];
+              pages.push(observation);
+            } catch {
+              pages.push({ pageNumber: index, type: "scanned_page", method: "local_tesseract", status: "unavailable", lines: [] });
+            }
+          }
+        }
         page.cleanup();
       }
     } finally {
@@ -139,12 +185,12 @@ async function extract(bytes: Buffer, mime: string) {
     if (!bytes.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4]))) throw new InvalidDocument("invalid_document");
     append(await docxText(bytes), null);
   }
-  if (!output.length || output.length > 250 || output.reduce((total, row) => total + row.body.length, 0) > maxCharacters) throw new InvalidDocument("invalid_document");
-  return output;
+  if ((!inspect && !output.length) || output.length > 250 || output.reduce((total, row) => total + row.body.length, 0) > maxCharacters) throw new InvalidDocument("invalid_document");
+  return { passages: output, pages };
 }
 
 try {
-  parentPort?.postMessage({ passages: await extract(Buffer.from(workerData.bytes), workerData.mime) });
+  parentPort?.postMessage(await extract(Buffer.from(workerData.bytes), workerData.mime, workerData.inspect));
 } catch (error) {
   parentPort?.postMessage({ error: error instanceof InvalidDocument ? error.code : "invalid_document" });
 }
