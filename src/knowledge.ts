@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { citation } from "./contract.ts";
-import { excerpt, processingError, type Broker } from "./broker.ts";
+import { excerpt, processingError, type Broker, type BrokerCapability } from "./broker.ts";
 import { Fault, type KnowledgeRequest } from "./security.ts";
 import { ingest } from "./ingestion.ts";
 import { assess, selectQuotes } from "./reasoning.ts";
-import { understand } from "./query.ts";
+import { attributesIn, understand, type Attribute } from "./query.ts";
 import { resolveFollowUp } from "./conversation.ts";
-import { brokerV2Responses, parseBrokerV2Request, type BrokerV2Operation } from "./broker-v2.ts";
+import { brokerV2Responses, parseBrokerV2Request } from "./broker-v2.ts";
 import { structuredAnswer } from "./structured-answer.ts";
+import { liveRequirements, planBusiness } from "./business/plan.ts";
 
 const jobStatus = z.discriminatedUnion("status", [
   z.strictObject({ jobId: z.uuid(), status: z.enum(["queued", "processing", "succeeded"]) }),
@@ -27,11 +28,11 @@ const verified = z.strictObject({ answerId: z.uuid(), state: z.literal("verified
 
 export const hybridAnswerLimit = 16;
 export async function runKnowledge(request: KnowledgeRequest, cap: string, broker: Broker,
-  capabilities: readonly BrokerV2Operation[] = [], answerLimit = hybridAnswerLimit) {
+  capabilities: readonly BrokerCapability[] = [], answerLimit = hybridAnswerLimit) {
   const { payload, operation } = request;
   switch (operation) {
     case "ingest":
-      return ingest(request, cap, broker);
+      return ingest(request, cap, broker, capabilities);
     case "processing_status": {
       const result = await broker.call(cap, "status", payload, jobStatus);
       if (result.jobId !== (payload as { jobId: string }).jobId) throw new Fault("NOT_FOUND", 404);
@@ -63,8 +64,11 @@ async function retrieveHybrid(cap: string, broker: Broker, query: string, limit:
 }
 
 async function answer(input: { domain: string; question: string; conversationId: string }, cap: string, broker: Broker,
-  capabilities: readonly BrokerV2Operation[], answerLimit: number) {
-  const trusted = await broker.call(cap, "trusted-match", input, trustedMatch);
+  capabilities: readonly BrokerCapability[], answerLimit: number) {
+  let query = understand(input.question);
+  const initialPlan = planBusiness(input.question, query);
+  const initialLive = liveRequirements(input.question, initialPlan);
+  const trusted = initialPlan.blocked || initialLive.length ? null : await broker.call(cap, "trusted-match", input, trustedMatch);
   if (trusted) {
     const result = { state: "verified", answer: trusted.answer, citations: trusted.citations } as const;
     const { messageId } = await broker.call(cap, "save-answer", {
@@ -73,21 +77,35 @@ async function answer(input: { domain: string; question: string; conversationId:
     return { messageId, ...result };
   }
 
-  let query = understand(input.question);
   const hybrid = capabilities.includes("retrieve-v2");
-  if (query.followUp && hybrid && capabilities.includes("context")) {
+  if (!initialPlan.blocked && query.followUp && hybrid && capabilities.includes("context")) {
     const { turns } = await broker.call(cap, "context", { conversationId: input.conversationId, limit: 4 }, brokerV2Responses.context);
     query = resolveFollowUp(query, turns.map(({ userQuestion }) => userQuestion));
   }
-  const { passages } = query.followUp || (query.family && !query.products.length) ? { passages: [] } :
+  const resolvedPlan = query.original === input.question ? initialPlan : planBusiness(query.original, query);
+  const live = resolvedPlan === initialPlan ? initialLive : liveRequirements(query.original, resolvedPlan);
+  const prohibited = new Set<Attribute>();
+  if (live.some(({ field }) => field === "selling_price")) prohibited.add("price");
+  if (live.some(({ source, field }) => source === "erp" && field !== "selling_price")) prohibited.add("availability");
+  const offlineQuery = live.length ? { ...query, wanted: query.wanted.filter((field) => !prohibited.has(field)),
+    calculation: prohibited.has("price") ? undefined : query.calculation } : query;
+  const { passages } = resolvedPlan.blocked || (live.length && !offlineQuery.wanted.length) ||
+    query.followUp || (query.family && !query.products.length) ? { passages: [] } :
     hybrid ? await retrieveHybrid(cap, broker, query.original, answerLimit) :
     await broker.call(cap, "retrieve", { domain: input.domain, query: input.question, limit: 8 },
       z.strictObject({ passages: z.array(excerpt).max(8) }));
   if (new Set(passages.map(({ passageId }) => passageId)).size !== passages.length)
     throw new Fault("PROCESSING_FAILED", 502);
-  const assessment = assess(query, passages);
+  const safePassages = live.length ? passages.filter(({ excerpt }) =>
+    !attributesIn(excerpt).some((attribute) => prohibited.has(attribute))) : passages;
+  const assessment = assess(offlineQuery, safePassages);
+  if (live.length && assessment.state !== "conflicting_information") {
+    assessment.missing.push(...live.map(({ source, field }) => `live ${source.toUpperCase()} ${field.replaceAll("_", " ")} (integration unavailable)`));
+    if (assessment.facts.length) assessment.state = "partially_answered";
+  }
+  if (resolvedPlan.blocked) assessment.missing = ["authorised read-only evidence"];
   const byId = new Map(assessment.candidates.map((passage) => [passage.passageId, passage]));
-  const mayUseProposals = assessment.candidates.some(({ excerpt }) => !/^Sheet .+? · Row \d+ · /u.test(excerpt)) && !query.scope &&
+  const mayUseProposals = !live.length && assessment.candidates.some(({ excerpt }) => !/^Sheet .+? · Row \d+ · /u.test(excerpt)) && !query.scope &&
     (assessment.state === "unable_to_verify" || (assessment.state === "partially_answered" && !assessment.query.calculation));
   const proposals = mayUseProposals ? await broker.call(cap, "select-evidence", {
     question: input.question, passages: assessment.candidates,

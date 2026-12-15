@@ -1,0 +1,58 @@
+{
+  "methodology": "Fictional provider responses via an in-memory read port. No provider or Hub connections.",
+  "sourceSelection": {
+    "correct": 54,
+    "total": 54
+  },
+  "evidenceInterpretation": {
+    "correct": 59,
+    "total": 59
+  },
+  "categories": {
+    "inventory": {
+      "correct": 13,
+      "total": 13
+    },
+    "permissions-and-integrity": {
+      "correct": 9,
+      "total": 9
+    },
+    "pricing": {
+      "correct": 13,
+      "total": 13
+    },
+    "crm": {
+      "correct": 6,
+      "total": 6
+    },
+    "email": {
+      "correct": 5,
+      "total": 5
+    },
+    "unavailable": {
+      "correct": 6,
+      "total": 6
+    },
+    "document-and-approved": {
+      "correct": 7,
+      "total": 7
+    }
+  },
+  "forbiddenEvidenceAccepted": 0,
+  "integrationDiagnostics": {
+    "correct": 9,
+    "total": 9
+  },
+  "acceptedRecordIdentity": {
+    "correct": 12,
+    "total": 12
+  },
+  "businessReferenceValidity": {
+    "correct": 12,
+    "total": 12
+  },
+  "failures": {
+    "sources": [],
+    "evidence": []
+  }
+}

@@ -94,6 +94,13 @@ if(d71){
  const calculated=await visibleDetails(followed.messageId);
  assert.equal(followed.state,"source_backed");
  assert.deepEqual(calculated.calculations.map(({result,unit,quantity})=>[result,unit,quantity]),[["437.50","CHF",5]]);
+ const livePrice=await engine(actor,"answer",{domain:"general",question:"What is the current selling price for AX-0042?",conversationId:conv});
+ assert.equal(livePrice.state,"unable_to_verify");
+ assert.deepEqual(livePrice.citations,[]);
+ assert.match(JSON.stringify((await visibleDetails(livePrice.messageId)).missing),/integration unavailable/);
+ const liveFollowUp=await engine(actor,"answer",{domain:"general",question:"What would three units cost?",conversationId:conv});
+ assert.equal(liveFollowUp.state,"unable_to_verify");
+ assert.match(JSON.stringify((await visibleDetails(liveFollowUp.messageId)).missing),/integration unavailable/);
  const partial=await engine(actor,"answer",{domain:"general",question:"What is the price and inlet diameter for AX-0042?",conversationId:conv});
  assert.equal(partial.state,"partially_answered");
  const partialDetails=await visibleDetails(partial.messageId);
@@ -145,6 +152,24 @@ const currentQuery={domain:"general",query:"AX-0042",limit:8};
 const current = await engine(actor,"retrieve",currentQuery,{requestId:currentRequest});
 assert.ok(current.passages.length>0);
 assert.ok(current.passages.every((passage)=>passage.versionId===replacement.versionId && !passage.excerpt.includes("87.50")));
+if(process.env.AXION_D72==="true"){
+ const upload=await rpc("prepare_tech_desk_upload",{tenant,scope:"general",file_name:"distribution.xlsx",document_title:"Large fixture",existing_document:document},actor.token);
+ await fetch(base+"/fixture/large",{method:"POST",body:upload.versionId});
+ sql(`insert into storage.objects(bucket_id,name) values ('tech-desk-documents','${upload.path}')`);
+ const queued=uuid(await rpc("queue_tech_desk_ingestion",{target_workspace:tenant,target_version:upload.versionId},actor.token));
+ assert.equal(sql(`select count(*) from tech_desk_document_versions where id='${replacement.versionId}' and superseded_at is null`),"1");
+ const published=await engine(actor,"ingest",{documentId:document,versionId:upload.versionId,jobId:queued,attempt:1});
+ assert.equal(published.status,"succeeded");
+ const completion=JSON.parse(sql(`select d72_completion from private.tech_desk_requests where arguments->>'jobId'='${queued}' and operation='ingest'`));
+ assert.ok(completion.chunkCount>1);
+ assert.equal(completion.passageCount,237);
+ assert.equal(sql(`select bytes from private.d72_document_integrity where version_id='${upload.versionId}'`),"20971520");
+ assert.equal(sql(`select count(*) from private.d72_publication_chunks where job_id='${queued}'`),"0");
+ const fresh=await engine(actor,"retrieve",{domain:"general",query:"AX-0042",limit:4});
+ assert.ok(fresh.passages.some(({versionId,excerpt})=>versionId===upload.versionId&&excerpt.includes("104.25")));
+ assert.ok(fresh.passages.every(({versionId})=>versionId===upload.versionId));
+ console.log(`PASS: D7.2 verified 20 MiB over HTTPS, ${completion.chunkCount} staged chunks, ${completion.passageCount} passages, activation and staging cleanup`);
+}
 assert.equal(await rpc("archive_tech_desk_document",{tenant,document},actor.token),true);
 if(d71) await engine(actor,"retrieve",currentQuery,{requestId:currentRequest,expected:403});
 const after=await engine(actor,"retrieve",{domain:"general",query:"AX-0042",limit:2});

@@ -5,7 +5,7 @@ globalThis.fetch=async(input,options)=>{
  if (url.hostname !== "api.openai.com") throw new Error("Unexpected external call from integration fixture");
  const body=JSON.parse(options.body);
  if(url.pathname.endsWith("/embeddings")) return Response.json({
-  data:body.input.map((_,index)=>({index,embedding:Array(1536).fill(0.0125)})),
+  data:body.input.map((_,index)=>({index,embedding:Array(1536).fill(process.env.AXION_D72==="true" ? 0.000123456 : 0.0125)})),
   usage:{prompt_tokens:8},
  });
  const question=JSON.parse(body.messages[1].content);

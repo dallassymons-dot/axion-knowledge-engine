@@ -5,6 +5,9 @@ import { collectBytes, Fault, type KnowledgeRequest } from "./security.ts";
 
 import { brokerV2Operations, type BrokerV2Operation, type RetrievedEvidence } from "./broker-v2.ts";
 
+import { documentCapabilities, transferDescriptor as d72Descriptor, type DocumentCapability } from "./document-transport.ts";
+
+export type BrokerCapability = BrokerV2Operation | DocumentCapability;
 export const documentLimit = 20 * 1024 * 1024;
 export const excerpt = citation.extend({ excerpt: z.string().trim().min(1).max(16000) });
 export type Excerpt = z.infer<typeof excerpt> & { metadata?: RetrievedEvidence["metadata"] };
@@ -14,7 +17,7 @@ export const vector = z.array(z.number().finite()).length(1536).refine((v) => v.
 
 const scopedToken = z.string().min(16).max(4096).regex(/^[A-Za-z0-9._~+/=-]+$/);
 export const admissionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("accepted"), capability: scopedToken, capabilities: z.array(z.enum(brokerV2Operations)).max(3).optional() }),
+  z.strictObject({ kind: z.literal("accepted"), capability: scopedToken, capabilities: z.array(z.enum([...brokerV2Operations, ...documentCapabilities])).max(6).optional() }),
   z.strictObject({ kind: z.literal("replayed"), response: z.unknown(), httpStatus: z.int().min(200).max(599) }),
 ]);
 
@@ -28,7 +31,7 @@ export type Lease = z.infer<typeof leaseSchema>;
 export type Broker = {
   admit(assertion: string, raw: Buffer, operation?: KnowledgeRequest["operation"]): Promise<Admission>;
   call<T>(capability: string, route: BrokerRoute, input: unknown, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T>;
-  document(capability: string, lease: Lease, signal: AbortSignal): Promise<{ mime: string; bytes: Buffer }>;
+  document(capability: string, lease: Lease, signal: AbortSignal, requireLeased?: boolean): Promise<{ mime: string; bytes: Buffer }>;
 };
 
 const transferType = "application/vnd.axion.leased-document+json";
@@ -39,16 +42,17 @@ const transferDescriptor = z.strictObject({
   sha256: z.string().regex(/^[a-f0-9]{64}$/), mime: z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/).max(120),
 });
 
-type BrokerRoute = BrokerV2Operation | "claim" | "heartbeat" | "complete" | "fail" | "status" | "retrieve" | "trusted-match" |
+type BrokerRoute = BrokerV2Operation | "stage-publication" | "complete-staged" | "claim" | "heartbeat" | "complete" | "fail" | "status" | "retrieve" | "trusted-match" |
   "select-evidence" | "embed" | "save-answer" | "escalate" | "submit-trusted-answer" | "correct" | "settle";
 
 const failures: Record<number, Fault> = {
   401: new Fault("UNAUTHENTICATED", 401), 403: new Fault("FORBIDDEN", 403),
   404: new Fault("NOT_FOUND", 404), 409: new Fault("CONFLICT", 409),
+  413: new Fault("INVALID_REQUEST", 413), 415: new Fault("INVALID_REQUEST", 415),
   429: new Fault("RATE_LIMITED", 429, true), 503: new Fault("PROVIDER_UNAVAILABLE", 503, true),
 };
 
-export function httpBroker(origin: string, credential: string, fetcher: typeof fetch = fetch, allowLocal = false, transferOrigin?: string, enableD71 = false): Broker {
+export function httpBroker(origin: string, credential: string, fetcher: typeof fetch = fetch, allowLocal = false, transferOrigin?: string, enableD71 = false, enableD72 = false): Broker {
   const url = new URL(origin);
   const local = allowLocal && url.protocol === "http:" && url.hostname === "127.0.0.1";
   if ((!local && url.protocol !== "https:") || url.pathname !== "/" || url.username || url.password || url.search || url.hash)
@@ -58,6 +62,8 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
   if (transfer && (transfer.protocol !== "https:" || transfer.pathname !== "/" ||
     transfer.username || transfer.password || transfer.search || transfer.hash || transfer.origin === url.origin))
     throw new Error("A distinct fixed HTTPS transfer origin is required");
+
+  if (enableD72 && !transfer) throw new Error("D7.2 requires a fixed HTTPS transfer origin");
 
   async function post(route: "admit" | "document" | BrokerRoute, token: string, input: unknown, signal?: AbortSignal) {
     const timeout = AbortSignal.timeout(25000);
@@ -89,14 +95,14 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
     }
   }
 
-  async function leasedDocument(response: Response, lease: Lease, signal: AbortSignal) {
+  async function leasedDocument(response: Response, lease: Lease, signal: AbortSignal, requireLeased: boolean) {
     if (!transfer) {
       await response.body?.cancel();
       throw new Fault("PROCESSING_FAILED", 502);
     }
     let descriptor: z.infer<typeof transferDescriptor>;
     try {
-      descriptor = transferDescriptor.parse(JSON.parse((await collectBytes(response.body, 4096)).toString("utf8")));
+      descriptor = (requireLeased ? d72Descriptor : transferDescriptor).parse(JSON.parse((await collectBytes(response.body, 4096)).toString("utf8")));
     } catch {
       throw new Fault("PROCESSING_FAILED", 502);
     }
@@ -135,37 +141,56 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
 
   return {
     async admit(assertion, raw, operation) {
-      const requested = !enableD71 ? [] : operation === "answer" ? brokerV2Operations :
-        operation === "retrieve" ? (["retrieve-v2"] as const) : [];
+      const requested: readonly BrokerCapability[] = operation === "ingest" && enableD72 ? documentCapabilities :
+        !enableD71 ? [] : operation === "answer" ? brokerV2Operations : operation === "retrieve" ? ["retrieve-v2"] : [];
       const admission = await json(await post("admit", credential, {
         assertion, requestBase64: raw.toString("base64"),
         ...(requested.length ? { capabilities: requested } : {}),
       }), admissionSchema);
       if (admission.kind === "accepted" && admission.capabilities?.some((capability) => !requested.some((item) => item === capability)))
         throw new Fault("PROCESSING_FAILED", 502);
+      if (admission.kind === "accepted" && admission.capabilities) {
+        const grants = admission.capabilities;
+        if (grants.includes("stage-publication") !== grants.includes("complete-staged") ||
+          (grants.includes("stage-publication") && !grants.includes("leased-document")))
+          throw new Fault("PROCESSING_FAILED", 502);
+      }
       return admission;
     },
     async call(capability, route, input, schema, signal) {
       return json(await post(route, capability, input, signal), schema);
     },
-    async document(capability, lease, signal) {
-      const response = await post("document", capability, lease, signal);
-      const mime = response.headers.get("content-type")?.split(";")[0].toLowerCase() ?? "";
-      if (mime === transferType) return leasedDocument(response, lease, signal);
-      const length = Number(response.headers.get("content-length"));
-      if (length > documentLimit) {
-        await response.body?.cancel();
-        throw new InvalidDocument("invalid_document");
-      }
-      try {
-        return { mime, bytes: await collectBytes(response.body, documentLimit) };
-      } catch (error) {
-        if (signal.aborted) throw signal.reason;
-        if (error instanceof Fault) throw new InvalidDocument("invalid_document");
+    async document(capability, lease, signal, requireLeased = false) {
+      try { return await readDocument(capability, lease, signal, requireLeased); }
+      catch (error) {
+        if (error instanceof Fault && error.status === 413) throw new InvalidDocument("invalid_document");
+        if (error instanceof Fault && error.status === 415) throw new InvalidDocument("unsupported_format");
         throw error;
       }
     },
   };
+
+  async function readDocument(capability: string, lease: Lease, signal: AbortSignal, requireLeased: boolean) {
+    const response = await post("document", capability, lease, signal);
+    const mime = response.headers.get("content-type")?.split(";")[0].toLowerCase() ?? "";
+    if (mime === transferType) return leasedDocument(response, lease, signal, requireLeased);
+    if (requireLeased) {
+      await response.body?.cancel();
+      throw new Fault("PROCESSING_FAILED", 502);
+    }
+    const length = Number(response.headers.get("content-length"));
+    if (length > documentLimit) {
+      await response.body?.cancel();
+      throw new InvalidDocument("invalid_document");
+    }
+    try {
+      return { mime, bytes: await collectBytes(response.body, documentLimit) };
+    } catch (error) {
+      if (signal.aborted) throw signal.reason;
+      if (error instanceof Fault) throw new InvalidDocument("invalid_document");
+      throw error;
+    }
+  }
 }
 
 export class InvalidDocument extends Error {

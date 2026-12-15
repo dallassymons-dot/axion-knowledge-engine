@@ -62,3 +62,22 @@ npm run learning:preview -- --dry-run eval/fixtures/k3-preview.json
 Use an authorised local snapshot shaped by [the closed schema](src/learning/model.ts). Keep exported observations and source references private. A bounded search remains provisional. Only provide `coverage: "complete"` after authorised inventory inspection of the specific fact. `missingAttribute` can focus a persisted partial answer on its actual gap. Preview exposes opaque references and scope conditions so a reviewer can trace proposals to their authorised originals.
 
 The K3 command has no HTTP route, persistence, assignment or delivery capability. [Results](eval/results/k3/README.md) and the [Dashboard handover](docs/dashboard-handover-k3.md) cover the D7.1 integration evidence and pending broker work.
+
+## K4 business intelligence and D7.2
+
+K4 protects current-business questions on the existing answer route. Where live evidence is unavailable, D7.1 details can show the gap and preserve independently supported document facts. The provider-neutral business pipeline is available for controlled offline evaluation:
+
+```sh
+npm run business:preview -- --dry-run eval/fixtures/k4-preview.json
+npm run eval:k4
+```
+
+The preview accepts a bounded local snapshot and never contacts external providers. ERP, CRM and email reads need the proposed [Dashboard business broker capabilities](docs/dashboard-handover-k4.md). The grant and evidence schemas keep workspace, record, field, connection, freshness and source references separate. Business record references stay outside public document citations.
+
+To enable D7.2 on a compatible Hub, set `HUB_BROKER_D72_ENABLED=true` and `HUB_DOCUMENT_TRANSFER_ORIGIN` to the distinct approved HTTPS origin. Keep D7.1 enabled when required for hybrid answers. Ingestion negotiates a scoped download and stages publication when the legacy payload ceiling is exceeded. Publication only becomes visible after the Hub verifies and activates the complete manifest. Keep D7.2 disabled by default until the Dashboard migrations, gateway, credentials and hosted pilot are verified. [Dashboard D7.2 protocol](https://github.com/dallassymons-dot/axion-dashboard-website/blob/7bc5165/docs/knowledge-engine-handover-d72.md)
+
+```sh
+AXION_D71=true AXION_D72=true bash tests/integration/run.sh /path/to/dashboard 7bc5165
+```
+
+This local workflow needs Docker, Node 24, Python 3 and OpenSSL. It uses the actual Dashboard HTTP routes and transfer handler, disposable local database/auth, a temporary trusted TLS certificate and mocked AI/Storage bytes. [K4 results and integration limits](eval/results/k4/README.md)

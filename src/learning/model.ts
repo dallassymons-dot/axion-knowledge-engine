@@ -23,6 +23,7 @@ export const observationSchema = z.strictObject({
   // Complete means an authorised, scoped inventory explicitly attested coverage of this fact.
   // A successful bounded vector search cannot supply this attestation.
   knownOutdated: z.boolean().optional(),
+  integrationFailure: z.enum(["disconnected", "expired_authorisation", "denied", "provider_failure", "rate_limited", "not_found", "ambiguous", "stale", "unavailable"]).optional(),
   liveIntegrationUnavailable: z.boolean().optional(),
   evidence: z.array(sourceTuple).max(20).default([]),
   kind: z.enum(["question", "correction"]).default("question"),

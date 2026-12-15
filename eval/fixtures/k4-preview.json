@@ -1,0 +1,38 @@
+{
+  "version": "business-preview.v1",
+  "question": "What is the current selling price for five BR/041 units?",
+  "asOf": "2026-12-15T12:00:00Z",
+  "grant": {
+    "workspaceId": "918bfa7b-53ea-4bc1-a45e-f6130ce41234",
+    "accessRef": "fixture-grant",
+    "domain": "commercial",
+    "permitted": true,
+    "sourceGrants": ["erp"],
+    "fields": ["selling_price"],
+    "connections": ["fictional-erp"]
+  },
+  "responses": {
+    "read-1": {
+      "status": "ok",
+      "records": [{
+        "workspaceId": "918bfa7b-53ea-4bc1-a45e-f6130ce41234",
+        "accessRef": "fixture-grant",
+        "domain": "commercial",
+        "source": "erp",
+        "provider": "netsuite",
+        "system": "briar-erp",
+        "connectionId": "fictional-erp",
+        "recordRef": "fixture-price-041",
+        "subject": { "kind": "item", "id": "BR/041" },
+        "field": "selling_price",
+        "value": { "kind": "decimal", "amount": "87.55", "unit": "per unit", "currency": "CHF" },
+        "freshness": "live",
+        "observedAt": "2026-12-15T11:59:00Z",
+        "retrievedAt": "2026-12-15T12:00:00Z",
+        "qualifiers": { "tax": "excluded", "priceType": "selling" },
+        "current": true,
+        "allowed": true
+      }]
+    }
+  }
+}

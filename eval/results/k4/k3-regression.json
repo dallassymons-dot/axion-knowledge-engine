@@ -1,0 +1,43 @@
+{
+  "methodology": "Deterministic offline Rosenwerk fixtures. No broker, provider, assignments, writes or notifications.",
+  "equivalentRecall": {
+    "correct": 20,
+    "total": 20
+  },
+  "deduplicationPrecision": {
+    "correct": 20,
+    "total": 20
+  },
+  "distinctControls": {
+    "correct": 20,
+    "total": 20
+  },
+  "gapClassification": {
+    "correct": 22,
+    "total": 22
+  },
+  "routing": {
+    "correct": 22,
+    "total": 22
+  },
+  "trustedMatching": {
+    "correct": 24,
+    "total": 24
+  },
+  "routingUnambiguous": {
+    "correct": 10,
+    "total": 10
+  },
+  "proactive": {
+    "correct": 25,
+    "total": 25
+  },
+  "failures": {
+    "equivalent": [],
+    "controls": [],
+    "classification": [],
+    "routing": [],
+    "trusted": [],
+    "proactive": []
+  }
+}
