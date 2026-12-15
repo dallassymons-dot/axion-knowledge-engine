@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { createHash,createPrivateKey,randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { decodeJwt, SignJWT } from "jose";
@@ -162,7 +162,9 @@ if(process.env.AXION_D72==="true"){
  sql(`insert into storage.objects(bucket_id,name) values ('tech-desk-documents','${upload.path}')`);
  const queued=uuid(await rpc("queue_tech_desk_ingestion",{target_workspace:tenant,target_version:upload.versionId},actor.token));
  assert.equal(sql(`select count(*) from tech_desk_document_versions where id='${replacement.versionId}' and superseded_at is null`),"1");
+ const started=performance.now();
  const published=await engine(actor,"ingest",{documentId:document,versionId:upload.versionId,jobId:queued,attempt:1});
+ const publicationMs=performance.now()-started;
  assert.equal(published.status,"succeeded");
  const completion=JSON.parse(sql(`select d72_completion from private.tech_desk_requests where arguments->>'jobId'='${queued}' and operation='ingest'`));
  assert.ok(completion.chunkCount>1);
@@ -172,6 +174,20 @@ if(process.env.AXION_D72==="true"){
  const fresh=await engine(actor,"retrieve",{domain:"general",query:"AX-0042",limit:4});
  assert.ok(fresh.passages.some(({versionId,excerpt})=>versionId===upload.versionId&&excerpt.includes("104.25")));
  assert.ok(fresh.passages.every(({versionId})=>versionId===upload.versionId));
+ if(process.env.AXION_HTTP_PERF_OUT) {
+  const latencies=[];
+  for(let i=0;i<2;i++) await engine(actor,"answer",{domain:"general",question:"What is the list price of AX-0042?",conversationId:conv});
+  for(let i=0;i<20;i++){
+   const begin=performance.now();
+   const answer=await engine(actor,"answer",{domain:"general",question:"What is the list price of AX-0042?",conversationId:conv});
+   assert.equal(answer.state,"source_backed");
+   latencies.push(performance.now()-begin);
+  }
+  latencies.sort((a,b)=>a-b);
+  appendFileSync(process.env.AXION_HTTP_PERF_OUT,JSON.stringify({sample:"signed-http-local",d72PublicationMs:publicationMs,
+   passages:completion.passageCount,chunkCount:completion.chunkCount,answerSamples:latencies.length,answerConcurrency:1,
+   answerMedianMs:(latencies[9]+latencies[10])/2,answerP95Ms:latencies[18]})+"\n");
+ }
  console.log(`PASS: D7.2 verified 20 MiB over HTTPS, ${completion.chunkCount} staged chunks, ${completion.passageCount} passages, activation and staging cleanup`);
 }
 assert.equal(await rpc("archive_tech_desk_document",{tenant,document},actor.token),true);

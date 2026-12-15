@@ -1,0 +1,180 @@
+{
+  "mode": "http",
+  "environment": {
+    "node": "v24.22.3",
+    "os": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "allowedThreads": 2,
+    "cpuQuota": "200000 100000",
+    "memoryLimit": "8589934592",
+    "hostMemoryBytes": 10452434944
+  },
+  "wireDelay": 8,
+  "profile": "answers only",
+  "fictionalCorpusScenarios": [
+    5000,
+    50000,
+    250000
+  ],
+  "activeShortlistsPerWorkspace": 32,
+  "rounds": [
+    {
+      "samples": 160,
+      "concurrency": 1,
+      "warm": 10,
+      "status": {
+        "200": 160
+      },
+      "medianMs": 49.37,
+      "p95Ms": 68.26,
+      "p99Ms": 114.08,
+      "wallMs": 8555.7,
+      "perSecond": 18.7,
+      "cpuMs": 1600.03,
+      "nodePeakRssMiB": 127.2,
+      "eventLoopP95Ms": 14.22,
+      "routes": {
+        "admit": {
+          "calls": 160,
+          "inputBytes": 48480
+        },
+        "trusted-match": {
+          "calls": 160,
+          "inputBytes": 22560
+        },
+        "retrieve-v2": {
+          "calls": 160,
+          "inputBytes": 11520
+        },
+        "save-answer-v2": {
+          "calls": 160,
+          "inputBytes": 195200
+        },
+        "settle": {
+          "calls": 160,
+          "inputBytes": 88320
+        }
+      }
+    },
+    {
+      "samples": 160,
+      "concurrency": 5,
+      "warm": 10,
+      "status": {
+        "200": 160
+      },
+      "medianMs": 52.47,
+      "p95Ms": 80.9,
+      "p99Ms": 110.37,
+      "wallMs": 1813.04,
+      "perSecond": 88.25,
+      "cpuMs": 1007.16,
+      "nodePeakRssMiB": 135.32,
+      "eventLoopP95Ms": 13.77,
+      "routes": {
+        "admit": {
+          "calls": 160,
+          "inputBytes": 48480
+        },
+        "trusted-match": {
+          "calls": 160,
+          "inputBytes": 22560
+        },
+        "retrieve-v2": {
+          "calls": 160,
+          "inputBytes": 11520
+        },
+        "save-answer-v2": {
+          "calls": 160,
+          "inputBytes": 195200
+        },
+        "settle": {
+          "calls": 160,
+          "inputBytes": 88320
+        }
+      }
+    },
+    {
+      "samples": 160,
+      "concurrency": 10,
+      "warm": 10,
+      "status": {
+        "200": 72,
+        "429": 88
+      },
+      "medianMs": 15.41,
+      "p95Ms": 77,
+      "p99Ms": 81.45,
+      "wallMs": 590.1,
+      "perSecond": 271.14,
+      "cpuMs": 626.49,
+      "nodePeakRssMiB": 152.2,
+      "eventLoopP95Ms": 18.51,
+      "routes": {
+        "admit": {
+          "calls": 72,
+          "inputBytes": 21816
+        },
+        "trusted-match": {
+          "calls": 72,
+          "inputBytes": 10152
+        },
+        "retrieve-v2": {
+          "calls": 72,
+          "inputBytes": 5184
+        },
+        "save-answer-v2": {
+          "calls": 72,
+          "inputBytes": 87840
+        },
+        "settle": {
+          "calls": 72,
+          "inputBytes": 39744
+        }
+      }
+    },
+    {
+      "samples": 160,
+      "concurrency": 25,
+      "warm": 10,
+      "status": {
+        "200": 32,
+        "429": 128
+      },
+      "medianMs": 33.29,
+      "p95Ms": 130.68,
+      "p99Ms": 182.04,
+      "wallMs": 349.97,
+      "perSecond": 457.18,
+      "cpuMs": 359.76,
+      "nodePeakRssMiB": 174.82,
+      "eventLoopP95Ms": 30.85,
+      "routes": {
+        "admit": {
+          "calls": 32,
+          "inputBytes": 9696
+        },
+        "trusted-match": {
+          "calls": 32,
+          "inputBytes": 4512
+        },
+        "retrieve-v2": {
+          "calls": 32,
+          "inputBytes": 2304
+        },
+        "save-answer-v2": {
+          "calls": 32,
+          "inputBytes": 39040
+        },
+        "settle": {
+          "calls": 32,
+          "inputBytes": 17664
+        }
+      }
+    }
+  ],
+  "sampledProcessTreePeakMiB": 175.17,
+  "wholeProcessTreeCpuMs": 5724.42,
+  "sampledTesseractChildrenPeakMiB": 0.0
+}

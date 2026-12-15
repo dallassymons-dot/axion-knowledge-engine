@@ -1,3 +1,5 @@
+import { operationLimit } from "../operations.ts";
+import { performance } from "node:perf_hooks";
 import { spawn } from "node:child_process";
 import { unsafeEvidence } from "../product-evidence.ts";
 import { checkedImage } from "./image.ts";
@@ -13,9 +15,13 @@ export type OcrPage = {
   width?: number;
   height?: number;
   lines: OcrLine[];
+  ocrMs?: number;
+  renderMs?: number;
+  reused?: boolean;
 };
 export type OcrOptions = { language: Language; dataDirectory?: string };
 const defaultOptions: OcrOptions = { language: "eng" };
+const processLimit = operationLimit("AXION_MAX_OCR_PROCESSES", 2);
 let active = 0;
 
 function ocrLines(tsv: string, bounds: { width: number; height: number }): OcrLine[] {
@@ -77,15 +83,16 @@ function runTesseract(bytes: Buffer, options: OcrOptions, signal: AbortSignal, d
 export async function observeImage(bytes: Buffer, mime: string, input: Pick<OcrPage, "pageNumber" | "type">,
   signal: AbortSignal, options = defaultOptions, dpi = 200): Promise<OcrPage> {
   signal.throwIfAborted();
+  const start = performance.now();
   const bounds = checkedImage(bytes, mime);
   const base = { ...input, ...bounds, method: "local_tesseract" as const };
-  if (active >= 2) return { ...base, status: "limit", lines: [] };
+  if (active >= processLimit) return { ...base, status: "limit", lines: [] };
   active++;
   try {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
     const lines = ocrLines(await runTesseract(bytes, options, deadline, dpi), bounds);
-    if (unsafeEvidence(lines.map(({ text }) => text).join(" "))) return { ...base, status: "unsafe", lines: [] };
-    return { ...base, status: lines.some(({ confidence, text }) => confidence >= 55 && /\p{L}{2}/u.test(text)) ? "observed" : "unreadable", lines };
+    if (unsafeEvidence(lines.map(({ text }) => text).join(" "))) return { ...base, status: "unsafe", lines: [], ocrMs: Math.round(performance.now() - start) };
+    return { ...base, status: lines.some(({ confidence, text }) => confidence >= 55 && /\p{L}{2}/u.test(text)) ? "observed" : "unreadable", lines, ocrMs: Math.round(performance.now() - start) };
   } catch {
     signal.throwIfAborted();
     return { ...base, status: "unavailable", lines: [] };

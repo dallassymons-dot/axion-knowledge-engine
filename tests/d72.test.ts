@@ -97,3 +97,31 @@ test("D7.2 negotiation rejects orphaned staging grants and maps transfer errors 
   }), false, transfer, false, true);
   await assert.rejects(downgraded.document(auth, lease, new AbortController().signal, true), { message: "PROCESSING_FAILED" });
 });
+
+test("an embedding failure after staging leaves the lease unpublished", async () => {
+  const calls: string[] = [];
+  const fixture: Broker = {
+    async admit() { throw Error("Already admitted"); },
+    async document() { return { mime: "text/csv", bytes: source }; },
+    async call(_capability, route, data, schema) {
+      calls.push(route);
+      if (route === "claim") return schema.parse(lease);
+      if (route === "heartbeat") return schema.parse({ ok: true });
+      if (route === "embed") {
+        const batch = data as { inputs: string[]; offset: number };
+        if (batch.offset >= 224) throw new Fault("PROVIDER_UNAVAILABLE", 503, true);
+        return schema.parse({ model: "fixture", vectors: batch.inputs.map(() => Array(1536).fill(0.000123456)) });
+      }
+      if (route === "stage-publication") return schema.parse({ ok: true, index: (data as { index: number }).index });
+      if (route === "fail") {
+        assert.equal((data as { errorCode: string }).errorCode, "provider_unavailable");
+        return schema.parse({ jobId: lease.jobId, status: "queued" });
+      }
+      throw Error("Unexpected publication");
+    },
+  };
+  assert.deepEqual(await ingest(request, "opaque", fixture, documentCapabilities), { jobId: lease.jobId, status: "queued" });
+  assert.ok(calls.includes("stage-publication"));
+  assert.ok(calls.lastIndexOf("embed") > calls.indexOf("stage-publication"));
+  assert.ok(!calls.includes("complete") && !calls.includes("complete-staged"));
+});

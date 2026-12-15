@@ -24,9 +24,9 @@ Set `HUB_ISSUER`, `HUB_KEYS_JSON` (a JSON map of key IDs to Ed25519 public PEMs)
 
 Each request uses a short-lived Ed25519 assertion over the exact JSON body and routing fields. Responses use TLS and the schema binds them to the request. For a network retry, use a fresh assertion and nonce with the same request ID and exact body. The Hub validates current permissions before returning a cached response.
 
-The engine processes a single version per renewable lease. It reads at most 20 MiB and uses bounded extraction workers. It accepts text PDFs, DOCX, XLSX, CSV, Markdown and UTF-8 text. PDF citations preserve the page. CSV and XLSX evidence carries the sheet and row in the passage text. Scanned documents require OCR and legacy DOC/XLS require conversion. Plain-text extraction has no layout or image recognition.
+The engine processes a single version per renewable lease. It reads at most 20 MiB and uses bounded extraction workers. It accepts text PDFs, DOCX, XLSX, CSV, Markdown and UTF-8 text. PDF citations preserve the page. CSV and XLSX evidence carries the sheet and row in the passage text. Native PDFs can preserve aligned technical rows. Scanned pages and photos are available through the local OCR preview. The existing production citation contract publishes native text and keeps OCR observations outside trusted passages. Legacy DOC/XLS require conversion.
 
-The Hub performs exact-token and vector retrieval over current, permitted versions and publishes each version atomically. K2 reranks the Hub's eight answer candidates using structured fact coverage and lexical relevance. English and German query patterns retain exact product identifiers, including hyphens and leading zeros. Known units, currencies, qualifiers and source locators remain tied to each fact. The internal evaluator computes supported totals, differences, directed percentage change and unit conversions. The v1 broker stores verified trusted answers or authorised literal evidence, so generated calculations and missing-information details are kept internal. Unsupported follow-ups abstain because the current broker exposes no prior authorised turns.
+The Hub retrieves current, permitted versions and publishes each version atomically. D7.1 defaults to 16 answer candidates and supports authorised follow-ups and persisted structured details. The legacy broker uses eight answer candidates and literal, cited evidence. The Engine checks exact product identifiers, units, currencies and qualifiers before selecting evidence or calculating a result.
 
 ## Evaluation
 
@@ -34,7 +34,7 @@ The Hub performs exact-token and vector retrieval over current, permitted versio
 npm run eval -- --development
 npm run eval -- --held-out
 npm run eval
-bash tests/integration/run.sh /path/to/axion-dashboard-website 8a77192
+AXION_D71=true AXION_D72=true bash tests/integration/run.sh /path/to/axion-dashboard-website 0e72508
 ```
 
 The 163-question fictional corpus and gold labels were committed before K2 optimisation. [Evaluation results](eval/results/README.md) explains the scoring, limitations and acceptance status. The integration command needs Docker and Node 24. It archives the selected dashboard revision into a temporary directory, applies the dashboard's SQL locally and runs the real HTTP broker with GoTrue and PostgreSQL. Storage response bytes and OpenAI outputs are fixtures. Local ports 3200, 3201 and 49912–49914 must be available.
@@ -43,9 +43,7 @@ Live evaluation stays disabled by default. `npm run eval:live -- --enable-live /
 
 ## Deployment
 
-Use an HTTPS host that supports the 180-second ingest deadline, worker threads and packaged PDF fonts. The existing broker's response and publication limits require deployment work to cover the full input range. When a compatible private transfer gateway is available, set `HUB_DOCUMENT_TRANSFER_ORIGIN` to its distinct fixed HTTPS origin. The default document path works with the existing broker. The descriptor flow is covered by engine transport tests and requires a Hub and gateway pilot before rollout.
-
-See [Dashboard handover — Knowledge Engine K2](docs/dashboard-handover-k2.md) for the exact changes needed to ship larger documents, full-corpus hybrid retrieval, authorised follow-ups and richer persisted answers.
+Use an HTTPS host with Node 24, worker threads and an ingress budget for the 180-second ingest deadline. D7.2 reads and stages full-size documents through a distinct private HTTPS transfer origin and the existing signed broker. Keep that negotiation off until the compatible Dashboard and transfer service pass hosted verification. [K6 deployment and capacity](#k6-operations-and-container)
 
 ## K2.1
 
@@ -96,3 +94,33 @@ npm run multimodal:preview -- --dry-run eval/fixtures/k5/preview.json
 ```
 
 Use `AXION_OCR_TESSDATA` if the language data is outside Tesseract's default directory. Set `AXION_OCR_LANGUAGE` to `eng`, `deu` or `eng+deu` for the local preview. A photo, diagram or PDF preview takes an extra local asset path, with a SHA-256 and byte count matching its manifest. The Altrun fixture generator uses Python 3, Pillow, ReportLab and DejaVu Sans Mono. Model provider and browser flows require the [Dashboard handover](docs/dashboard-handover-k5.md). See [K5 results and runtime limits](eval/results/k5/README.md).
+
+## K6 operations and container
+
+Node 24 supports the signed Engine service and its extraction worker threads. The production image runs as the `node` user with local health and readiness routes. Build the `ocr` target for preview tools on a separate processing host where Tesseract and the English/German data are needed.
+
+```sh
+docker build --target production -t axion-knowledge-engine:local .
+docker build --target ocr -t axion-knowledge-engine:ocr .
+docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --tmpfs /tmp:rw,noexec,nosuid,size=64m --memory 1g --cpus 2 --pids-limit 96 \
+  --stop-timeout 30 --env-file /path/to/private-engine.env \
+  -p 127.0.0.1:8090:8080 axion-knowledge-engine:local
+curl -fsS http://127.0.0.1:8090/healthz
+```
+
+The image pins Node and installs npm dependencies from the checked-in lockfile. For managed build networks that require an additional trust root, pass `--secret id=registry_ca,src=/path/to/ca.pem` to the Docker build. The build uses that certificate at dependency installation time and keeps it outside the image. Use a reverse proxy or private HTTPS ingress, restrict caller connections and body sizes, and set the proxy ingest timeout to at least 195 seconds. Keep the signed broker and distinct transfer origins in the private runtime configuration documented above. Use a durable Hub job lease to recover if a replica exits during ingestion.
+
+| Environment setting | Default | Effect |
+| --- | ---: | --- |
+| `AXION_MAX_ACTIVE` | 8 | Executing and admitting signed operations per process |
+| `AXION_MAX_INGRESS` | 16 | Body reading, checking signatures and in-flight work combined |
+| `AXION_MAX_WORKSPACE` | 4 | Active signed operations per workspace on that process |
+| `AXION_MAX_INGESTION` | 2 | Ingestion jobs per process, with one per workspace |
+| `AXION_MAX_EXTRACTION_WORKERS` | 4 | Worker ceiling per process, tunable down to one |
+| `AXION_MAX_OCR_INSPECTIONS` | 2 | Concurrent scanned document inspections, tunable down to one |
+| `AXION_MAX_OCR_PROCESSES` | 2 | Concurrent Tesseract children, tunable down to one |
+| `AXION_SHUTDOWN_MS` | 25,000 | Time to drain on SIGTERM before aborting remaining broker work |
+| `AXION_METRICS_LOG` | false | Emits bounded phase and result events to stderr when true |
+
+The resource limits use immediate backpressure with no local waiting queue. The Engine caps extraction at four workers, scan inspections at two and Tesseract children at two per process. During shutdown `/readyz` reports unready while active work drains. `/healthz` remains the liveness probe. Set your ingress idle/slow-client limits and keep the service behind signed admission. Use the [K6 benchmark report](eval/results/k6/README.md), [cost model](docs/k6-cost.md) and [Dashboard handover](docs/dashboard-handover-k6.md) for measured capacity and unresolved distributed controls.

@@ -1,6 +1,6 @@
 import type { Excerpt } from "./broker.ts";
 import { convert, decimal, divide, equal, format, multiply, subtract, type Decimal } from "./decimal.ts";
-import { exactProductEvidence, extractFacts, matchesProduct, ownsProduct, scopedFact, unsafeEvidence, type Fact } from "./product-evidence.ts";
+import { assessProductEvidence, matchesProduct, ownsProduct, scopedFact, unsafeEvidence, type Fact } from "./product-evidence.ts";
 import { attributesIn, fold, identifiers, understand, type Query } from "./query.ts";
 
 export type Quote = { passageId: string; quote: string };
@@ -62,7 +62,7 @@ function grouped(facts: Fact[]) {
   return [...groups.values()];
 }
 
-function conflictIn(facts: Fact[]) {
+function conflictIn(facts: Fact[], groups: Fact[][]) {
   const accessory = facts.find((fact) => fact.attribute === "accessory" && /\b(?:not|kein\w*|incompatible|unvereinbar)\b/iu.test(fact.value));
   if (accessory) {
     const denied = identifiers(accessory.value).map(fold);
@@ -71,7 +71,7 @@ function conflictIn(facts: Fact[]) {
       !/\b(?:not|kein\w*|incompatible|unvereinbar)\b/iu.test(fact.value) && identifiers(fact.value).map(fold).some((code) => denied.includes(code)));
     if (positive) return [accessory, positive];
   }
-  for (const group of grouped(facts)) {
+  for (const group of groups) {
     for (const [index, reference] of group.entries()) {
       const other = group.slice(index + 1).find((fact) => sameValue(reference, fact) === false);
       if (other) return [reference, other];
@@ -88,7 +88,7 @@ function rank(query: Query, candidates: Excerpt[], facts: Fact[]) {
   const rankKeys = (passage: Excerpt) => {
     const words = usefulTerms(passage.excerpt);
     return [Number(supported.has(passage.passageId)),
-      attributesIn(passage.excerpt).filter((name) => query.wanted.includes(name)).length,
+      attributesIn(passage.excerpt, query.wanted).length,
       [...terms].filter((term) => words.has(term)).length,
       Number(passage.metadata?.authority === "approved")];
   };
@@ -150,8 +150,7 @@ function quotesOf(facts: Fact[]): Quote[] {
 
 export function assess(question: string | Query, passages: Excerpt[]): Assessment {
   const query = typeof question === "string" ? understand(question) : question;
-  const scoped = exactProductEvidence(query.original, passages);
-  const extracted = scoped.flatMap(extractFacts);
+  const { scoped, extracted } = assessProductEvidence(query.original, passages);
   const direct = new Set(query.products.filter((reference) => extracted.some((fact) => ownsProduct(reference, fact))));
   const ambiguous = query.products.find((reference) => {
     return !direct.has(reference) && new Set(extracted.filter((fact) => matchesProduct(reference, fact))
@@ -161,26 +160,6 @@ export function assess(question: string | Query, passages: Excerpt[]): Assessmen
     return { query, candidates: [], state: "unable_to_verify", missing: [`exact product for alias ${ambiguous}`], facts: [], quotes: [],
       clarification: query.language === "de" ? "Welche genaue Modellnummer meinen Sie?" : "Which exact model number do you mean?" };
   }
-  const available = extracted.filter((fact) => scopedFact(query, fact) && query.products.some((reference) =>
-    direct.has(reference) ? ownsProduct(reference, fact) : matchesProduct(reference, fact)));
-  const relevant = available.filter((fact) => {
-    const condition = fact.conditions.condition ?? fact.conditions.bedingung ?? fact.conditions["operating mode"];
-    if (!condition) {
-      return !available.some((other) => {
-        const otherCondition = other.conditions.condition ?? other.conditions.bedingung ?? other.conditions["operating mode"];
-        return other.attribute === fact.attribute && fold(other.product) === fold(fact.product) &&
-          otherCondition && query.text.includes(fold(otherCondition));
-      });
-    }
-    // Preserve qualifiers even without an explicit condition in the question. Do not conflate them.
-    return !available.some((other) => {
-      const explicit = other.conditions.condition ?? other.conditions.bedingung ?? other.conditions["operating mode"];
-      return explicit && explicit !== condition && other.attribute === fact.attribute &&
-        fold(other.product) === fold(fact.product) && query.text.includes(fold(explicit));
-    });
-  });
-  const facts = grouped(relevant).map(([fact]) => fact);
-  const candidates = rank(query, scoped, relevant);
   const noContext = query.followUp || (!query.products.length && (query.family ||
     (query.wanted.length > 0 && !query.wanted.includes("procedure") && /\b(?:diameter|einlassdurchmesser|voltage|spannung)\b/iu.test(query.original))));
   if (noContext) {
@@ -188,7 +167,29 @@ export function assess(question: string | Query, passages: Excerpt[]): Assessmen
       facts: [], quotes: [],
       clarification: query.language === "de" ? "Auf welches Modell oder welche Angabe beziehen Sie sich?" : "Which model or earlier detail are you referring to?" };
   }
-  const conflict = conflictIn(relevant);
+  const available = extracted.filter((fact) => scopedFact(query, fact) && query.products.some((reference) =>
+    direct.has(reference) ? ownsProduct(reference, fact) : matchesProduct(reference, fact)));
+  const scopeKey = (fact: Fact) => `${fold(fact.product)}:${fact.attribute}`;
+  const conditionOf = (fact: Fact) => fact.conditions.condition ?? fact.conditions.bedingung ?? fact.conditions["operating mode"];
+  const explicit = new Map<string, Set<string>>();
+  for (const fact of available) {
+    const condition = conditionOf(fact);
+    if (!condition || !query.text.includes(fold(condition))) continue;
+    const key = scopeKey(fact);
+    const conditions = explicit.get(key) ?? new Set<string>();
+    conditions.add(condition);
+    explicit.set(key, conditions);
+  }
+  // Preserve all qualified claims unless a documented condition applies to the question.
+  const relevant = explicit.size ? available.filter((fact) => {
+    const selected = explicit.get(scopeKey(fact));
+    const condition = conditionOf(fact);
+    return !selected || Boolean(condition && selected.size === 1 && selected.has(condition));
+  }) : available;
+  const groups = grouped(relevant);
+  const facts = groups.map(([fact]) => fact);
+  const candidates = rank(query, scoped, relevant);
+  const conflict = conflictIn(relevant, groups);
   if (conflict.length) {
     return { query, candidates, state: "conflicting_information",
       missing: [`resolve ${conflict[0].attribute} for ${conflict[0].product}`], facts: conflict, quotes: quotesOf(conflict) };

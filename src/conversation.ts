@@ -5,9 +5,12 @@ export function resolveFollowUp(query: Query, previousQuestions: readonly string
   if (!query.followUp) return query;
   // Only use a bounded previous user question with an explicit referent. Never infer size or geography.
   if (/\b(?:larger|smaller|german version|larger model|größer\w*|kleiner\w*|deutsche version)\b/iu.test(query.original)) return query;
-  const previous = previousQuestions.findLast((question) => !understand(question).followUp && understand(question).products.length > 0);
-  if (!previous) return query;
-  const anchor = understand(previous);
+  let anchor: Query | undefined;
+  for (let index = previousQuestions.length - 1; index >= 0; index--) {
+    const candidate = understand(previousQuestions[index]);
+    if (!candidate.followUp && candidate.products.length) { anchor = candidate; break; }
+  }
+  if (!anchor) return query;
   const pair = query.calculation === "difference" || query.calculation === "percentage";
   if (anchor.products.length !== (pair ? 2 : 1)) return query;
   if (query.products.length && !query.wanted.includes("accessory")) return query;
@@ -16,7 +19,7 @@ export function resolveFollowUp(query: Query, previousQuestions: readonly string
 
   // These are original tokens from the signed question and authorised past user input.
   // The broker independently checks the query against that same bounded history.
-  const quote = `${query.original} ${previous}`;
+  const quote = `${query.original} ${anchor.original}`;
   if (quote.length > 4000) return query;
   const tax = query.tax;
   const wanted: Query["wanted"] = tax ? ["price"] : query.wanted.length ? query.wanted : anchor.wanted;

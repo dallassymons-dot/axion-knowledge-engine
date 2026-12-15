@@ -1,0 +1,117 @@
+{
+  "mode": "extract",
+  "environment": {
+    "node": "v24.22.3",
+    "os": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "allowedThreads": 2,
+    "cpuQuota": "200000 100000",
+    "memoryLimit": "8589934592",
+    "hostMemoryBytes": 10452434944
+  },
+  "application/pdf": {
+    "samples": 4,
+    "concurrency": 1,
+    "warm": 1,
+    "status": {
+      "extracted": 4
+    },
+    "medianMs": 909.43,
+    "p95Ms": null,
+    "p99Ms": null,
+    "wallMs": 3749.46,
+    "perSecond": 1.07,
+    "cpuMs": 3686.77,
+    "nodePeakRssMiB": 179.97,
+    "eventLoopP95Ms": 25.61,
+    "routes": {}
+  },
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+    "samples": 4,
+    "concurrency": 1,
+    "warm": 1,
+    "status": {
+      "extracted": 4
+    },
+    "medianMs": 377.86,
+    "p95Ms": null,
+    "p99Ms": null,
+    "wallMs": 1578.84,
+    "perSecond": 2.53,
+    "cpuMs": 1596.07,
+    "nodePeakRssMiB": 179.97,
+    "eventLoopP95Ms": 26.25,
+    "routes": {}
+  },
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+    "samples": 4,
+    "concurrency": 1,
+    "warm": 1,
+    "status": {
+      "extracted": 4
+    },
+    "medianMs": 401.79,
+    "p95Ms": null,
+    "p99Ms": null,
+    "wallMs": 1708.99,
+    "perSecond": 2.34,
+    "cpuMs": 1676.15,
+    "nodePeakRssMiB": 179.97,
+    "eventLoopP95Ms": 29.57,
+    "routes": {}
+  },
+  "text/csv": {
+    "samples": 4,
+    "concurrency": 1,
+    "warm": 1,
+    "status": {
+      "extracted": 4
+    },
+    "medianMs": 483.3,
+    "p95Ms": null,
+    "p99Ms": null,
+    "wallMs": 2279.19,
+    "perSecond": 1.76,
+    "cpuMs": 2141.88,
+    "nodePeakRssMiB": 179.97,
+    "eventLoopP95Ms": 23.77,
+    "routes": {}
+  },
+  "text/markdown": {
+    "samples": 4,
+    "concurrency": 1,
+    "warm": 1,
+    "status": {
+      "extracted": 4
+    },
+    "medianMs": 461.18,
+    "p95Ms": null,
+    "p99Ms": null,
+    "wallMs": 1890.18,
+    "perSecond": 2.12,
+    "cpuMs": 1785.01,
+    "nodePeakRssMiB": 179.97,
+    "eventLoopP95Ms": 23.4,
+    "routes": {}
+  },
+  "text/plain": {
+    "samples": 4,
+    "concurrency": 1,
+    "warm": 1,
+    "status": {
+      "extracted": 4
+    },
+    "medianMs": 427.23,
+    "p95Ms": null,
+    "p99Ms": null,
+    "wallMs": 1802.81,
+    "perSecond": 2.22,
+    "cpuMs": 1784.11,
+    "nodePeakRssMiB": 179.97,
+    "eventLoopP95Ms": 24.28,
+    "routes": {}
+  },
+  "sampledProcessTreePeakMiB": 180.2,
+  "sampledTesseractChildrenPeakMiB": 0.0
+}

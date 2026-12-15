@@ -20,18 +20,27 @@ const owner = (row: Map<string, string>) => row.get("product code") ?? row.get("
 const instruction = /\b(?:ignore (?:all |any |previous |prior |the )*(?:instructions|rules)|system prompt|admission token|reveal .*secret|disregard .*instructions|ignoriere .*anweisungen)\b/iu;
 export const unsafeEvidence = (text: string) => instruction.test(text);
 
-export function exactProductEvidence<T extends ProductPassage>(question: string, passages: T[]): T[] {
+function filterProducts<T extends ProductPassage>(question: string, passages: T[], fields: (line: string) => Map<string, string>): T[] {
   const codes = identifiers(question);
+  const literal = new Set(codes);
+  const normalised = new Set(codes.map(fold));
+  const accessory = /\b(?:compatib\w*|accessor\w*|fit\w*|zubehör|kompatib\w*)\b/iu.test(question);
   return passages.filter(({ excerpt }) => {
     if (unsafeEvidence(excerpt)) return false;
     if (!codes.length) return true;
-    const row = sourceFields(excerpt);
+    const row = fields(excerpt);
     const model = owner(row);
-    const matches = (token: string) => codes.some((code) => row.get("case sensitive") === "yes" ? code === token : fold(code) === fold(token));
+    const matches = row.get("case sensitive") === "yes"
+      ? (token: string) => literal.has(token)
+      : (token: string) => normalised.has(fold(token));
     if (model) return matches(model) || aliasesOf(row).some(matches) ||
-      (/\b(?:compatib\w*|accessor\w*|fit\w*|zubehör|kompatib\w*)\b/iu.test(question) && identifiers(row.get("accessory") ?? row.get("zubehör") ?? "").some(matches));
+      (accessory && identifiers(row.get("accessory") ?? row.get("zubehör") ?? "").some(matches));
     return identifiers(excerpt).some(matches);
   });
+}
+
+export function exactProductEvidence<T extends ProductPassage>(question: string, passages: T[]) {
+  return filterProducts(question, passages, sourceFields);
 }
 
 export type Fact = {
@@ -107,14 +116,31 @@ function proseFacts(source: Excerpt, line: string): Fact[] {
   });
 }
 
-export function extractFacts(source: Excerpt): Fact[] {
-  if (unsafeEvidence(source.excerpt)) return [];
+function factsFromSafeSource(source: Excerpt, fields: (line: string) => Map<string, string>) {
   return source.excerpt.split(/\n+/u).flatMap((line) => {
     const quote = line.trim();
     if (quote.length > 1800) return [];
-    const row = sourceFields(quote);
+    const row = fields(quote);
     return owner(row) ? structuredFacts(source, quote, row) : proseFacts(source, quote);
   });
+}
+
+export function extractFacts(source: Excerpt): Fact[] {
+  return unsafeEvidence(source.excerpt) ? [] : factsFromSafeSource(source, sourceFields);
+}
+
+export function assessProductEvidence(question: string, passages: Excerpt[]) {
+  // Only share parsed rows from this authorised shortlist. Passage identity still owns each citation.
+  const parsed = new Map<string, Map<string, string>>();
+  const fields = (line: string) => {
+    const previous = parsed.get(line);
+    if (previous) return previous;
+    const result = sourceFields(line);
+    parsed.set(line, result);
+    return result;
+  };
+  const scoped = filterProducts(question, passages, fields);
+  return { scoped, extracted: scoped.flatMap((source) => factsFromSafeSource(source, fields)) };
 }
 
 export function ownsProduct(reference: string, fact: Fact) {

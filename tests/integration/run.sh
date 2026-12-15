@@ -8,7 +8,7 @@ temporary=$(mktemp -d)
 name=axion-k2-$$
 export AXION_FIXTURE_DB=$name-db
 export AXION_FIXTURE_CONFIG=$temporary/config.json
-export AXION_FIXTURE_ENGINE=$(cd "$here/../.." && pwd)
+export AXION_FIXTURE_ENGINE=${AXION_FIXTURE_ENGINE_SOURCE:-$(cd "$here/../.." && pwd)}
 export AXION_FIXTURE_DASHBOARD=$temporary/dashboard
 declare -a workers=()
 cleanup() {
@@ -31,7 +31,7 @@ git -C "$dashboard" archive "$revision" | tar -x -C "$AXION_FIXTURE_DASHBOARD"
 if [[ "${AXION_REPLAY_ONLY:-false}" != true ]]; then
   (cd "$AXION_FIXTURE_DASHBOARD" &&
     npm ci --no-fund --no-audit --cache "${AXION_NPM_CACHE:-$temporary/npm-cache}" &&
-    node --test tests/knowledge-contract.test.mjs $(for file in tests/{knowledge-broker-d71,business-integrations,document-transport-d72,ai-assistants}.test.mjs; do [[ ! -f "$file" ]] || printf '%s\n' "$file"; done)
+    node --test tests/knowledge-contract.test.mjs $(for file in tests/{knowledge-broker-d71,business-integrations,document-transport-d72,ai-assistants,commercial-d9}.test.mjs; do [[ ! -f "$file" ]] || printf '%s\n' "$file"; done)
   ) >"$temporary/npm.log" 2>&1
   printf 'PASS Dashboard contract tests\n'
 fi
@@ -75,7 +75,7 @@ ready() {
 }
 ready http://127.0.0.1:49912/health
 for migration in "$AXION_FIXTURE_DASHBOARD"/supabase/migrations/*.sql; do sql < "$migration"; done
-for filename in platform_security.sql tech_desk_broker.sql self_service.sql business_integrations.sql tech_desk_reliability.sql knowledge_broker_d71.sql document_transport_d72.sql ai_assistants_d8.sql; do
+for filename in platform_security.sql tech_desk_broker.sql self_service.sql business_integrations.sql tech_desk_reliability.sql knowledge_broker_d71.sql document_transport_d72.sql ai_assistants_d8.sql production_readiness_d9.sql storage_admission_d10.sql; do
   check="$AXION_FIXTURE_DASHBOARD/supabase/tests/$filename"
   if [[ -f "$check" ]]; then sql < "$check" >/dev/null; printf 'PASS %s\n' "$filename"; fi
 done
@@ -88,7 +88,15 @@ replay() {
 }
 if [[ -n "${AXION_REPLAY_OUT:-}" ]]; then replay benchmark "$AXION_REPLAY_OUT"; fi
 if [[ -n "${AXION_GENERALISATION_OUT:-}" ]]; then replay generalisation "$AXION_GENERALISATION_OUT"; fi
-if [[ "${AXION_REPLAY_ONLY:-false}" == true ]]; then exit; fi
+sql_performance() {
+  if [[ -n "${AXION_SQL_PERF_OUT:-}" ]]; then
+    rm -rf "$temporary/dashboard/node_modules" "$temporary/dashboard/.next"
+    sql -At < "$here/../../eval/k6/retrieval.sql" | sed -n '/^{.*"foreignPassages":/p' > "$temporary/k6-sql.log"
+    test -s "$temporary/k6-sql.log"
+    cp "$temporary/k6-sql.log" "$AXION_SQL_PERF_OUT"
+  fi
+}
+if [[ "${AXION_REPLAY_ONLY:-false}" == true ]]; then sql_performance; exit; fi
 docker run -d --rm --name "$name-rest" --network "$name" -p 127.0.0.1:49913:3000 \
   -e "PGRST_DB_URI=postgres://postgres@$name-db:5432/axion_http_test" -e PGRST_DB_SCHEMAS=public \
   -e PGRST_DB_ANON_ROLE=anon -e "PGRST_JWT_SECRET=$fixture_key" postgrest/postgrest:v14.8 >/dev/null
@@ -115,6 +123,11 @@ node "$here/start.mjs" hub >"$temporary/hub.log" 2>&1 & workers+=("$!")
 node "$here/start.mjs" engine >"$temporary/engine.log" 2>&1 & workers+=("$!")
 ready http://127.0.0.1:3201/healthz
 ready http://127.0.0.1:3200/
+if [[ -n "${AXION_REFERENCE_ENGINE_SOURCE:-}" ]]; then
+  AXION_FIXTURE_ENGINE="$AXION_REFERENCE_ENGINE_SOURCE" AXION_FIXTURE_ENGINE_PORT=3203 node "$here/start.mjs" engine >"$temporary/reference.log" 2>&1 & workers+=("$!")
+  ready http://127.0.0.1:3203/healthz
+  AXION_FIXTURE_ENGINE_PORT=3203 AXION_HTTP_PERF_OUT="${AXION_REFERENCE_PERF_OUT:-}" node "$here/workflow.mjs"
+fi
 node "$here/workflow.mjs"
 if [[ "${AXION_D71:-false}" == true ]]; then
   AXION_D71=false AXION_D72=false AXION_FIXTURE_ENGINE_PORT=3202 node "$here/start.mjs" engine >"$temporary/legacy.log" 2>&1 & workers+=("$!")
@@ -122,3 +135,5 @@ if [[ "${AXION_D71:-false}" == true ]]; then
   AXION_D71=false AXION_D72=false AXION_FIXTURE_ENGINE_PORT=3202 node "$here/workflow.mjs"
   printf 'PASS legacy engine admission against D7.1\n'
 fi
+
+sql_performance

@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { performance } from "node:perf_hooks";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { fromBuffer, type ZipFile } from "yauzl";
@@ -124,7 +125,7 @@ async function extract(bytes: Buffer, mime: string, inspect: boolean) {
     const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const standardFontDataUrl = fileURLToPath(new URL("../../standard_fonts/", import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs")));
     const task = getDocument({
-      data: Uint8Array.from(bytes), verbosity: 0, stopAtErrors: true, standardFontDataUrl, useSystemFonts: false, useWasm: false,
+      data: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), verbosity: 0, stopAtErrors: true, standardFontDataUrl, useSystemFonts: false, useWasm: false,
       ...(inspect ? { maxImageSize: imagePixelLimit, canvasMaxAreaInBytes: 16_000_000 } : {}),
     });
     try {
@@ -146,6 +147,7 @@ async function extract(bytes: Buffer, mime: string, inspect: boolean) {
           else if (++scans > 6) pages.push({ pageNumber: index, type: "scanned_page", method: "local_tesseract", status: "limit", lines: [] });
           else {
             try {
+              const renderStarted = performance.now();
               const original = page.getViewport({ scale: 1 });
               const scale = Math.min(260 / 72, 2500 / Math.max(original.width, original.height),
                 Math.sqrt((imagePixelLimit - 5200) / (original.width * original.height)));
@@ -158,7 +160,7 @@ async function extract(bytes: Buffer, mime: string, inspect: boolean) {
                 image = target.canvas.toBuffer("image/png");
               } finally { factory.destroy(target); }
               const reply = once(parentPort!, "message");
-              parentPort!.postMessage({ image, pageNumber: index, dpi: Math.round(scale * 72) });
+              parentPort!.postMessage({ image, pageNumber: index, dpi: Math.round(scale * 72), renderMs: Math.round(performance.now() - renderStarted) });
               const [observation] = await reply as [OcrPage];
               pages.push(observation);
             } catch {
@@ -190,7 +192,9 @@ async function extract(bytes: Buffer, mime: string, inspect: boolean) {
 }
 
 try {
-  parentPort?.postMessage(await extract(Buffer.from(workerData.bytes), workerData.mime, workerData.inspect));
+  const raw: Uint8Array = workerData.bytes;
+  const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  parentPort?.postMessage(await extract(bytes, workerData.mime, workerData.inspect));
 } catch (error) {
   parentPort?.postMessage({ error: error instanceof InvalidDocument ? error.code : "invalid_document" });
 }

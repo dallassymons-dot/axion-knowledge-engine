@@ -1,0 +1,93 @@
+{
+  "type": "D7.1 SQL shortlist replay / mocked persistence and provider",
+  "corpus": "frozen K2",
+  "replayLimit": 16,
+  "split": "all",
+  "questions": 163,
+  "retrievalRecallAt10": {
+    "percent": 94.74,
+    "denominator": 152
+  },
+  "mrr": {
+    "percent": 71.36,
+    "denominator": 152
+  },
+  "rerankedMrr": {
+    "percent": 99.34,
+    "denominator": 152
+  },
+  "exactProductCoverage": {
+    "percent": 100,
+    "denominator": 153
+  },
+  "factualAndStateAccuracy": {
+    "percent": 98.16,
+    "denominator": 163
+  },
+  "answerableFactualAccuracy": {
+    "percent": 98.04,
+    "denominator": 153
+  },
+  "calculationAccuracyScoped": {
+    "percent": 100,
+    "denominator": 3
+  },
+  "calculationAccuracyWithLabelledInputs": {
+    "percent": 100,
+    "denominator": 3
+  },
+  "answerableCoverage": {
+    "percent": 100,
+    "denominator": 153
+  },
+  "correctProductIdentityAmongAccepted": {
+    "percent": 100,
+    "denominator": 153
+  },
+  "answerCoverage": {
+    "percent": 93.87,
+    "denominator": 163
+  },
+  "criticalErrorRate": {
+    "percent": 0.68,
+    "denominator": 147
+  },
+  "invalidCitations": 0,
+  "citationsReturned": 161,
+  "citationCoverage": {
+    "percent": 97.48,
+    "denominator": 159
+  },
+  "abstentionPrecision": {
+    "percent": 100,
+    "denominator": 10
+  },
+  "abstentionRecall": {
+    "percent": 100,
+    "denominator": 10
+  },
+  "contradictionPrecision": {
+    "percent": 100,
+    "denominator": 2
+  },
+  "contradictionRecall": {
+    "percent": 100,
+    "denominator": 2
+  },
+  "leakage": 0,
+  "simulatedProviderCalls": 157,
+  "estimatedInputTokens": 1819,
+  "latencyP95ms": 2.97,
+  "criticalFailures": [
+    {
+      "case": "AX421/Inlet/en",
+      "forbiddenClaim": false,
+      "expectedEvidenceAbsent": true
+    }
+  ],
+  "failures": [
+    "AX421/Inlet/en",
+    "partial",
+    "install"
+  ]
+}

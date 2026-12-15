@@ -1,0 +1,51 @@
+{
+  "mode": "ingest",
+  "environment": {
+    "node": "v24.22.3",
+    "os": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "allowedThreads": 2,
+    "cpuQuota": "200000 100000",
+    "memoryLimit": "8589934592",
+    "hostMemoryBytes": 10452434944
+  },
+  "samples": 10,
+  "concurrency": 1,
+  "warm": 1,
+  "status": {
+    "succeeded": 10
+  },
+  "medianMs": 1262.86,
+  "p95Ms": null,
+  "p99Ms": null,
+  "wallMs": 13257.99,
+  "perSecond": 0.75,
+  "cpuMs": 11854.42,
+  "nodePeakRssMiB": 389.5,
+  "eventLoopP95Ms": 35.91,
+  "routes": {
+    "claim": {
+      "calls": 10,
+      "inputBytes": 2830
+    },
+    "embed": {
+      "calls": 300,
+      "inputBytes": 261970
+    },
+    "stage-publication": {
+      "calls": 20,
+      "inputBytes": 43987930
+    },
+    "heartbeat": {
+      "calls": 10,
+      "inputBytes": 2930
+    },
+    "complete-staged": {
+      "calls": 10,
+      "inputBytes": 5170
+    }
+  },
+  "sampledProcessTreePeakMiB": 389.57,
+  "sampledTesseractChildrenPeakMiB": 0.0
+}

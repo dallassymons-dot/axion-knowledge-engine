@@ -36,32 +36,56 @@ export function canonicalPassages(records: z.infer<typeof passageRecord>[]) {
   return JSON.stringify(records.map(({ ordinal, body, pageNumber, embedding }) => ({ ordinal, body, pageNumber, embedding })));
 }
 
-export function chunkPublication(lease: DocumentLease, records: z.infer<typeof passageRecord>[]) {
-  const chunks: z.infer<typeof stagePublication>[] = [];
-  let pending: typeof records = [];
-  let bytes = 0;
-  let total = 0;
-  const envelopeBytes = () => Buffer.byteLength(JSON.stringify({
-    lease, index: chunks.length, records: [], sha256: "0".repeat(64),
-  }));
-  function flush() {
-    const canonical = canonicalPassages(pending);
-    total += Buffer.byteLength(canonical);
-    if (total > 32_000_000) throw new Error("Staging limit exceeded");
-    chunks.push(stagePublication.parse({ lease, index: chunks.length, records: pending,
-      sha256: createHash("sha256").update(canonical).digest("hex") }));
-    pending = [];
-    bytes = envelopeBytes();
+export type PublicationRecord = z.infer<typeof passageRecord>;
+type PublicationChunk = z.infer<typeof stagePublication>;
+
+export class PublicationChunks {
+  readonly digests: string[] = [];
+  private pending: PublicationRecord[] = [];
+  private pendingBytes = 2;
+  private totalBytes = 0;
+
+  private readonly lease: DocumentLease;
+
+  constructor(lease: DocumentLease) { this.lease = lease; }
+
+  add(record: PublicationRecord, bytes: number): PublicationChunk | undefined {
+    const full = this.pending.length && !this.fits(bytes) ? this.flush() : undefined;
+    if (!this.fits(bytes)) throw new Error("Passage exceeds stage request limit");
+    this.pendingBytes += bytes + Number(this.pending.length > 0);
+    this.pending.push(record);
+    return full;
   }
-  bytes = envelopeBytes();
+
+  flush(): PublicationChunk | undefined {
+    if (!this.pending.length) return;
+    this.totalBytes += this.pendingBytes;
+    if (this.totalBytes > 32_000_000 || this.digests.length >= 32) throw new Error("Staging limit exceeded");
+    const canonical = canonicalPassages(this.pending);
+    const sha256 = createHash("sha256").update(canonical).digest("hex");
+    const chunk = stagePublication.parse({ lease: this.lease, index: this.digests.length, records: this.pending, sha256 });
+    this.digests.push(sha256);
+    this.pending = [];
+    this.pendingBytes = 2;
+    return chunk;
+  }
+
+  private fits(bytes: number) {
+    const envelope = { lease: this.lease, index: this.digests.length, records: [], sha256: "0".repeat(64) };
+    return Buffer.byteLength(JSON.stringify(envelope)) + this.pendingBytes - 2 +
+      Number(this.pending.length > 0) + bytes <= publicationChunkLimit;
+  }
+}
+
+export function chunkPublication(lease: DocumentLease, records: PublicationRecord[]) {
+  const builder = new PublicationChunks(lease);
+  const chunks: PublicationChunk[] = [];
   for (const record of records) {
     const { ordinal, body, pageNumber, embedding } = record;
-    const recordBytes = Buffer.byteLength(JSON.stringify({ ordinal, body, pageNumber, embedding }));
-    if (bytes + Number(pending.length > 0) + recordBytes > publicationChunkLimit && pending.length) flush();
-    if (bytes + Number(pending.length > 0) + recordBytes > publicationChunkLimit) throw new Error("Passage exceeds stage request limit");
-    bytes += Number(pending.length > 0) + recordBytes;
-    pending.push({ ordinal, body, pageNumber, embedding });
+    const ready = builder.add(record, Buffer.byteLength(JSON.stringify({ ordinal, body, pageNumber, embedding })));
+    if (ready) chunks.push(ready);
   }
-  if (pending.length) flush();
+  const last = builder.flush();
+  if (last) chunks.push(last);
   return chunks;
 }

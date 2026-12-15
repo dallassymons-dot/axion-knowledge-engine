@@ -1,0 +1,26 @@
+[
+  {
+    "warm": 3,
+    "p95Ms": 2098.21,
+    "samples": 24,
+    "medianMs": 731.8,
+    "passages": 5000,
+    "documents": 100,
+    "exactSkuHits": 24,
+    "foreignPassages": 0,
+    "averageCandidates": 16.0,
+    "vectorRowsPerWorkspace": 5000
+  },
+  {
+    "warm": 3,
+    "p95Ms": null,
+    "samples": 12,
+    "medianMs": 7926.24,
+    "passages": 50000,
+    "documents": 1000,
+    "exactSkuHits": 12,
+    "foreignPassages": 0,
+    "averageCandidates": 16.0,
+    "vectorRowsPerWorkspace": 5000
+  }
+]

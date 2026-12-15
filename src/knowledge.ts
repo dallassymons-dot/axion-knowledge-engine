@@ -1,3 +1,4 @@
+import { measured } from "./operations.ts";
 import { z } from "zod";
 import { citation } from "./contract.ts";
 import { excerpt, processingError, type Broker, type BrokerCapability } from "./broker.ts";
@@ -29,11 +30,18 @@ const verified = z.strictObject({ answerId: z.uuid(), state: z.literal("verified
 
 export const hybridAnswerLimit = 16;
 export async function runKnowledge(request: KnowledgeRequest, cap: string, broker: Broker,
-  capabilities: readonly BrokerCapability[] = [], answerLimit = hybridAnswerLimit) {
+  capabilities: readonly BrokerCapability[] = [], answerLimit = hybridAnswerLimit, signal?: AbortSignal) {
   const { payload, operation } = request;
+  if (signal && operation !== "ingest") {
+    const admitted = broker;
+    broker = { ...admitted, call(capability, route, input, schema) {
+      signal.throwIfAborted();
+      return admitted.call(capability, route, input, schema, signal);
+    } };
+  }
   switch (operation) {
     case "ingest":
-      return ingest(request, cap, broker, capabilities);
+      return ingest(request, cap, broker, capabilities, signal);
     case "processing_status": {
       const result = await broker.call(cap, "status", payload, jobStatus);
       if (result.jobId !== (payload as { jobId: string }).jobId) throw new Fault("NOT_FOUND", 404);
@@ -60,8 +68,8 @@ export async function runKnowledge(request: KnowledgeRequest, cap: string, broke
 }
 
 async function retrieveHybrid(cap: string, broker: Broker, query: string, limit: number) {
-  return broker.call(cap, "retrieve-v2", parseBrokerV2Request("retrieve-v2", { query, limit }),
-    brokerV2Responses["retrieve-v2"].refine(({ passages }) => passages.length <= limit));
+  return measured("retrieve", () => broker.call(cap, "retrieve-v2", parseBrokerV2Request("retrieve-v2", { query, limit }),
+    brokerV2Responses["retrieve-v2"].refine(({ passages }) => passages.length <= limit)));
 }
 
 async function answer(input: { domain: string; question: string; conversationId: string }, cap: string, broker: Broker,
@@ -70,7 +78,7 @@ async function answer(input: { domain: string; question: string; conversationId:
   const initialPlan = planBusiness(input.question, query);
   const initialLive = liveRequirements(input.question, initialPlan);
   const recommendation = needsRecommendationEvidence(input.question);
-  const trusted = recommendation || initialPlan.blocked || initialLive.length ? null : await broker.call(cap, "trusted-match", input, trustedMatch);
+  const trusted = recommendation || initialPlan.blocked || initialLive.length ? null : await measured("trusted", () => broker.call(cap, "trusted-match", input, trustedMatch));
   if (trusted) {
     const result = { state: "verified", answer: trusted.answer, citations: trusted.citations } as const;
     const { messageId } = await broker.call(cap, "save-answer", {
@@ -108,11 +116,11 @@ async function answer(input: { domain: string; question: string; conversationId:
   if (recommendation) assessment.missing = ["complete constraint and authorised candidate evidence"];
   if (resolvedPlan.blocked) assessment.missing = ["authorised read-only evidence"];
   const byId = new Map(assessment.candidates.map((passage) => [passage.passageId, passage]));
-  const mayUseProposals = !live.length && assessment.candidates.some(({ excerpt }) => !/^Sheet .+? · Row \d+ · /u.test(excerpt)) && !query.scope &&
+  const mayUseProposals = !live.length && !query.family && !query.followUp && assessment.candidates.some(({ excerpt }) => !/^Sheet .+? · Row \d+ · /u.test(excerpt)) && !query.scope &&
     (assessment.state === "unable_to_verify" || (assessment.state === "partially_answered" && !assessment.query.calculation));
-  const proposals = mayUseProposals ? await broker.call(cap, "select-evidence", {
+  const proposals = mayUseProposals ? await measured("provider", () => broker.call(cap, "select-evidence", {
     question: input.question, passages: assessment.candidates,
-  }, evidence) : [];
+  }, evidence)) : [];
   const quotes = selectQuotes(assessment, proposals);
   const citations = new Map<string, z.infer<typeof citation>>();
   const lines = new Set<string>();

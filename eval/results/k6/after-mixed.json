@@ -1,0 +1,195 @@
+{
+  "mode": "mixed",
+  "environment": {
+    "node": "v24.22.3",
+    "os": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "allowedThreads": 2,
+    "cpuQuota": "200000 100000",
+    "memoryLimit": "8589934592",
+    "hostMemoryBytes": 10452434944
+  },
+  "wireDelay": 8,
+  "profile": "80% answers and 20% small text ingestions",
+  "fictionalCorpusScenarios": [
+    5000,
+    50000,
+    250000
+  ],
+  "activeShortlistsPerWorkspace": 32,
+  "rounds": [
+    {
+      "samples": 160,
+      "concurrency": 5,
+      "warm": 10,
+      "status": {
+        "answer-200": 128,
+        "ingest-429": 23,
+        "ingest-200": 9
+      },
+      "medianMs": 90.06,
+      "p95Ms": 605.41,
+      "p99Ms": 1105.33,
+      "wallMs": 4402.38,
+      "perSecond": 36.34,
+      "cpuMs": 5124.15,
+      "nodePeakRssMiB": 210.59,
+      "eventLoopP95Ms": 44.89,
+      "routes": {
+        "admit": {
+          "calls": 137,
+          "inputBytes": 41709
+        },
+        "trusted-match": {
+          "calls": 128,
+          "inputBytes": 18048
+        },
+        "claim": {
+          "calls": 9,
+          "inputBytes": 1467
+        },
+        "retrieve-v2": {
+          "calls": 128,
+          "inputBytes": 9216
+        },
+        "save-answer-v2": {
+          "calls": 128,
+          "inputBytes": 156160
+        },
+        "settle": {
+          "calls": 137,
+          "inputBytes": 73140
+        },
+        "embed": {
+          "calls": 9,
+          "inputBytes": 3186
+        },
+        "heartbeat": {
+          "calls": 9,
+          "inputBytes": 2637
+        },
+        "complete": {
+          "calls": 9,
+          "inputBytes": 170379
+        }
+      }
+    },
+    {
+      "samples": 160,
+      "concurrency": 10,
+      "warm": 10,
+      "status": {
+        "answer-429": 46,
+        "ingest-429": 28,
+        "answer-200": 82,
+        "ingest-200": 4
+      },
+      "medianMs": 71.85,
+      "p95Ms": 149.07,
+      "p99Ms": 983.3,
+      "wallMs": 1925.97,
+      "perSecond": 83.08,
+      "cpuMs": 2425.06,
+      "nodePeakRssMiB": 237.29,
+      "eventLoopP95Ms": 44.89,
+      "routes": {
+        "admit": {
+          "calls": 86,
+          "inputBytes": 26146
+        },
+        "claim": {
+          "calls": 4,
+          "inputBytes": 652
+        },
+        "trusted-match": {
+          "calls": 82,
+          "inputBytes": 11562
+        },
+        "retrieve-v2": {
+          "calls": 82,
+          "inputBytes": 5904
+        },
+        "save-answer-v2": {
+          "calls": 82,
+          "inputBytes": 100040
+        },
+        "settle": {
+          "calls": 86,
+          "inputBytes": 46368
+        },
+        "embed": {
+          "calls": 4,
+          "inputBytes": 1416
+        },
+        "heartbeat": {
+          "calls": 4,
+          "inputBytes": 1172
+        },
+        "complete": {
+          "calls": 4,
+          "inputBytes": 75724
+        }
+      }
+    },
+    {
+      "samples": 160,
+      "concurrency": 25,
+      "warm": 10,
+      "status": {
+        "answer-429": 92,
+        "ingest-429": 29,
+        "answer-200": 36,
+        "ingest-200": 3
+      },
+      "medianMs": 97,
+      "p95Ms": 239.49,
+      "p99Ms": 641.66,
+      "wallMs": 942.06,
+      "perSecond": 169.84,
+      "cpuMs": 1514.29,
+      "nodePeakRssMiB": 251.86,
+      "eventLoopP95Ms": 43.09,
+      "routes": {
+        "admit": {
+          "calls": 39,
+          "inputBytes": 11883
+        },
+        "claim": {
+          "calls": 3,
+          "inputBytes": 489
+        },
+        "trusted-match": {
+          "calls": 36,
+          "inputBytes": 5076
+        },
+        "retrieve-v2": {
+          "calls": 36,
+          "inputBytes": 2592
+        },
+        "save-answer-v2": {
+          "calls": 36,
+          "inputBytes": 43920
+        },
+        "settle": {
+          "calls": 39,
+          "inputBytes": 20700
+        },
+        "embed": {
+          "calls": 3,
+          "inputBytes": 1062
+        },
+        "heartbeat": {
+          "calls": 3,
+          "inputBytes": 879
+        },
+        "complete": {
+          "calls": 3,
+          "inputBytes": 56793
+        }
+      }
+    }
+  ],
+  "sampledProcessTreePeakMiB": 251.57,
+  "sampledTesseractChildrenPeakMiB": 0.0
+}

@@ -14,6 +14,7 @@ create table storage.buckets (id text primary key, name text not null, public bo
   file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects (id uuid default gen_random_uuid() primary key,
   bucket_id text references storage.buckets, name text not null, unique(bucket_id,name));
+alter table storage.objects add column metadata jsonb;
 alter table storage.objects enable row level security;
 grant select,insert,update,delete on storage.objects to anon,authenticated,service_role;
 -- Supabase development roles start with default grants. Migrations must narrow new tables explicitly.

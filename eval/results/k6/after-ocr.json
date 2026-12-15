@@ -1,0 +1,38 @@
+{
+  "mode": "ocr",
+  "environment": {
+    "node": "v24.22.3",
+    "os": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "allowedThreads": 2,
+    "cpuQuota": "200000 100000",
+    "memoryLimit": "8589934592",
+    "hostMemoryBytes": 10452434944
+  },
+  "samples": 5,
+  "concurrency": 1,
+  "warm": 0,
+  "status": {
+    "observed": 5
+  },
+  "medianMs": 5971.83,
+  "p95Ms": null,
+  "p99Ms": null,
+  "wallMs": 31421.15,
+  "perSecond": 0.16,
+  "cpuMs": 15118.23,
+  "nodePeakRssMiB": 203.25,
+  "eventLoopP95Ms": 17.73,
+  "routes": {},
+  "renderMs": 6320,
+  "ocrMs": 17910,
+  "reusedPages": 0,
+  "ocrPageOutcomes": {
+    "observed": 10,
+    "unreadable": 5
+  },
+  "sampledProcessTreePeakMiB": 279.79,
+  "wholeProcessTreeCpuMs": 31443.23,
+  "sampledTesseractChildrenPeakMiB": 76.36
+}

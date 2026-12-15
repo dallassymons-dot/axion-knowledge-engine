@@ -71,3 +71,19 @@ export async function collectBytes(
   }
   return Buffer.concat(parts, size);
 }
+
+
+// The signed transfer descriptor supplies the exact byte count. Keep one owned buffer.
+export async function collectExactBytes(stream: ReadableStream<Uint8Array> | null, size: number) {
+  const bytes = Buffer.allocUnsafeSlow(size);
+  let offset = 0;
+  if (stream) {
+    for await (const part of stream) {
+      if (offset + part.byteLength > size) throw new Fault("INVALID_REQUEST", 400);
+      bytes.set(part, offset);
+      offset += part.byteLength;
+    }
+  }
+  if (offset !== size) throw new Fault("INVALID_REQUEST", 400);
+  return bytes;
+}

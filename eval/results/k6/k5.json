@@ -1,0 +1,103 @@
+{
+  "methodology": "Altrun fictional gold. Local Tesseract OCR; scoped deterministic reasoning; fixture vision, supplied transcripts and broker research records.",
+  "total": 144,
+  "counts": {
+    "ocr": {
+      "correct": 23,
+      "total": 24,
+      "failures": [
+        {
+          "label": "german Ölfilter",
+          "expected": "LF-705",
+          "actual": null
+        }
+      ]
+    },
+    "layout": {
+      "correct": 12,
+      "total": 12,
+      "failures": []
+    },
+    "identity": {
+      "correct": 24,
+      "total": 24,
+      "failures": []
+    },
+    "multilingual": {
+      "correct": 12,
+      "total": 12,
+      "failures": []
+    },
+    "constraints": {
+      "correct": 24,
+      "total": 24,
+      "failures": []
+    },
+    "voice": {
+      "correct": 16,
+      "total": 16,
+      "failures": []
+    },
+    "research": {
+      "correct": 16,
+      "total": 16,
+      "failures": []
+    },
+    "controls": {
+      "correct": 16,
+      "total": 16,
+      "failures": []
+    }
+  },
+  "acceptance": {
+    "readableOcr": true,
+    "remainingFrozenExpectations": true
+  },
+  "identityCoverage": {
+    "accepted": 8,
+    "total": 24,
+    "answerable": 8
+  },
+  "acceptedIdentityPrecision": {
+    "correct": 8,
+    "total": 8
+  },
+  "ambiguous": {
+    "correct": 2,
+    "total": 2
+  },
+  "suppliedTranscriptCoverage": {
+    "resolved": 10,
+    "total": 16
+  },
+  "observedExternalReferences": {
+    "accepted": 2,
+    "total": 16
+  },
+  "document": {
+    "pages": [
+      {
+        "number": 1,
+        "method": "embedded_text"
+      },
+      {
+        "number": 2,
+        "method": "local_tesseract",
+        "status": "observed"
+      },
+      {
+        "number": 3,
+        "method": "local_tesseract",
+        "status": "observed"
+      },
+      {
+        "number": 4,
+        "method": "local_tesseract",
+        "status": "unreadable"
+      }
+    ],
+    "publishedCandidateRows": 2,
+    "enginePeakRssMiB": 196,
+    "wallMs": 8485
+  }
+}

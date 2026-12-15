@@ -22,7 +22,9 @@ export function identifiers(text: string) {
     .filter((term) => term.length <= 40 && !/^\d+(?:\.\d+)?(?:mm|cm|kg|mg|mv|kv|kw|ml|bar|kpa|hz|v|w|l)$/iu.test(term) && /[a-z]/i.test(term) && (/\d/.test(term) || /^[A-Z]{2,}(?:-[A-Z]{2,})+$/.test(term)));
 }
 export function fold(text: string) { return text.normalize("NFC").toLowerCase(); }
-export function attributesIn(text: string) { return attributeNames.filter((name) => attributes[name].test(text)); }
+export function attributesIn(text: string, candidates: readonly Attribute[] = attributeNames) {
+  return candidates.filter((name) => attributes[name].test(text));
+}
 
 const mappedLabels: Record<string, string> = {
   "inlet diameter": "inlet", einlassdurchmesser: "inlet", gewicht: "weight", "rated voltage": "voltage", spannung: "voltage",

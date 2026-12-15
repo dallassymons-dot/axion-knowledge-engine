@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
+import { measured } from "./operations.ts";
 import { citation } from "./contract.ts";
-import { collectBytes, Fault, type KnowledgeRequest } from "./security.ts";
+import { collectBytes, collectExactBytes, Fault, type KnowledgeRequest } from "./security.ts";
 
 import { brokerV2Operations, type BrokerV2Operation, type RetrievedEvidence } from "./broker-v2.ts";
 
@@ -29,7 +30,9 @@ export const leaseSchema = z.strictObject({
 export type Admission = z.infer<typeof admissionSchema>;
 export type Lease = z.infer<typeof leaseSchema>;
 export type Broker = {
-  admit(assertion: string, raw: Buffer, operation?: KnowledgeRequest["operation"]): Promise<Admission>;
+  // HTTP document bytes are freshly allocated and can be moved after hashing.
+  readonly ownsDocumentBuffer?: boolean;
+  admit(assertion: string, raw: Buffer, operation?: KnowledgeRequest["operation"], signal?: AbortSignal): Promise<Admission>;
   call<T>(capability: string, route: BrokerRoute, input: unknown, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T>;
   document(capability: string, lease: Lease, signal: AbortSignal, requireLeased?: boolean): Promise<{ mime: string; bytes: Buffer }>;
 };
@@ -130,7 +133,7 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
       await asset.body?.cancel();
       throw new InvalidDocument("invalid_document");
     }
-    const bytes = await collectBytes(asset.body, descriptor.size).catch((error: unknown) => {
+    const bytes = await collectExactBytes(asset.body, descriptor.size).catch((error: unknown) => {
       if (error instanceof Fault) throw new InvalidDocument("invalid_document");
       throw error;
     });
@@ -140,13 +143,14 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
   }
 
   return {
-    async admit(assertion, raw, operation) {
+    ownsDocumentBuffer: true,
+    async admit(assertion, raw, operation, signal) {
       const requested: readonly BrokerCapability[] = operation === "ingest" && enableD72 ? documentCapabilities :
         !enableD71 ? [] : operation === "answer" ? brokerV2Operations : operation === "retrieve" ? ["retrieve-v2"] : [];
-      const admission = await json(await post("admit", credential, {
+      const admission = await measured("broker", async () => json(await post("admit", credential, {
         assertion, requestBase64: raw.toString("base64"),
         ...(requested.length ? { capabilities: requested } : {}),
-      }), admissionSchema);
+      }, signal), admissionSchema));
       if (admission.kind === "accepted" && admission.capabilities?.some((capability) => !requested.some((item) => item === capability)))
         throw new Fault("PROCESSING_FAILED", 502);
       if (admission.kind === "accepted" && admission.capabilities) {
@@ -158,7 +162,7 @@ export function httpBroker(origin: string, credential: string, fetcher: typeof f
       return admission;
     },
     async call(capability, route, input, schema, signal) {
-      return json(await post(route, capability, input, signal), schema);
+      return measured("broker", async () => json(await post(route, capability, input, signal), schema));
     },
     async document(capability, lease, signal, requireLeased = false) {
       try { return await readDocument(capability, lease, signal, requireLeased); }
